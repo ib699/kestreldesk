@@ -47,8 +47,7 @@ static const char *barbatteryfonts[] = { "JetBrainsMono Nerd Font Mono:style=Med
 
 static const char barbg[]           = "#25282D";
 static const char barselected[]     = "#353C4B";
-static const char baroccupied[]     = "#293D3B";
-static const char baroccupiedfg[]   = "#9DD8C7";
+static const char baroccupied[]     = "#444F5E";
 static const char bartext[]         = "#E6EDF3";
 static const char barmuted[]        = "#B8C2D2";
 static const char baraccent[]       = "#A8CCFA";
@@ -61,7 +60,7 @@ static const char *colors[][3]      = {
     [SchemeBarMuted]   = { barmuted,  barbg, barbg },
     [SchemeBarAccent]  = { baraccent, barbg, barbg },
     [SchemeBarActive]  = { baraccent, barselected, barbg },
-    [SchemeBarOccupied] = { baroccupiedfg, baroccupied, barbg },
+    [SchemeBarOccupied] = { baraccent, baroccupied, barbg },
     [TabSel]           = { blue,    gray2,  black },
     [TabNorm]          = { gray3,   black,  black },
     [SchemeBtnPrev]    = { green,   black,  black },
@@ -72,7 +71,7 @@ static const char *colors[][3]      = {
 /* tagging */
 static char *tags[] = { "1", "2", "3", "4", "5", "6" };
 
-#define PANELCMD(action) { "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/panel-menu.sh\" " action, NULL }
+#define PANELCMD(action) { "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/session/panel-menu.sh\" " action, NULL }
 static const char *lockcmd[]        = PANELCMD("hibernate");
 
 static const char barlogo[] = "";
@@ -138,7 +137,7 @@ static const Layout layouts[] = {
 #define SHCMD(cmd) { .v = (const char*[]){ "/bin/sh", "-c", cmd, NULL } }
 
 /* custom launchers*/
-static const char *langcmd[]  = { "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/.shortcut\"", NULL };
+static const char *langcmd[]  = { "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/session/toggle-keyboard.sh\"", NULL };
 static const char *screenshotcmd[]  = { "flameshot", "gui", NULL };
 
 /* commands */
@@ -162,10 +161,11 @@ static const Key keys[] = {
     { MODKEY,                           XK_c,       spawn,          SHCMD("rofi -show drun") },
     { MODKEY,                           XK_Return,  spawn,          SHCMD("alacritty")},
     { MODKEY|ControlMask,                 XK_u,       togglequicksettings, {0} },
-    { MODKEY,                           XK_u,       spawn,          SHCMD("exec alacritty --hold -T 'Mount USB' -e \"$HOME/.config/chadwm/scripts/usb-media.py\" mount") },
-    { MODKEY|ShiftMask,               XK_u,       spawn,          SHCMD("exec alacritty --hold -T 'Unmount USB' -e \"$HOME/.config/chadwm/scripts/usb-media.py\" unmount") },
-    { MODKEY|ShiftMask,                 XK_t,       spawn,          SHCMD("exec \"$HOME/.config/chadwm/scripts/theme-menu.sh\"") },
-    { MODKEY,                           XK_p,       spawn,          SHCMD("exec \"$HOME/.config/chadwm/scripts/displays.sh\"") },
+    { MODKEY,                           XK_u,       spawn,          SHCMD("exec alacritty --hold -T 'Mount USB' -e \"$HOME/.config/chadwm/scripts/hardware/usb-media.py\" mount") },
+    { MODKEY|ShiftMask,               XK_u,       spawn,          SHCMD("exec alacritty --hold -T 'Unmount USB' -e \"$HOME/.config/chadwm/scripts/hardware/usb-media.py\" unmount") },
+    { MODKEY|ShiftMask,                 XK_t,       spawn,          SHCMD("exec \"$HOME/.config/chadwm/scripts/appearance/theme-menu.sh\"") },
+    { MODKEY|ShiftMask,                 XK_s,       spawn,          SHCMD("exec \"$HOME/.config/chadwm/settings/chadwm-settings.py\"") },
+    { MODKEY,                           XK_p,       spawn,          SHCMD("exec \"$HOME/.config/chadwm/scripts/hardware/displays.sh\"") },
     { ShiftMask,                        XK_space,   spawn,          {.v = langcmd } },
 
 

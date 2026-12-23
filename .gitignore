@@ -6,4 +6,5 @@ chadwm/*.rej
 .ccls-cache/
 setup*
 up.sh
-/wallpapers/
+/wallpapers
+/assets/wallpapers/ml4w/

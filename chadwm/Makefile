@@ -5,6 +5,7 @@ include config.mk
 
 SRC = drw.c dwm.c util.c
 OBJ = ${SRC:.c=.o}
+DIST_DOCS = $(if $(wildcard LICENSE),LICENSE README.md,../LICENSE ../README.md)
 
 all: dwm
 
@@ -12,6 +13,7 @@ all: dwm
 	${CC} -c ${CFLAGS} $<
 
 ${OBJ}: config.h config.mk
+dwm.o: functions.h $(wildcard layouts/*.c themes/*.h)
 
 config.h:
 	cp config.def.h $@
@@ -24,8 +26,9 @@ clean:
 
 dist: clean
 	mkdir -p dwm-${VERSION}
-	cp -R LICENSE Makefile README config.def.h config.mk\
+	cp -R Makefile config.def.h config.mk functions.h layouts themes\
 		dwm.1 drw.h util.h ${SRC} dwm.png transient.c dwm-${VERSION}
+	cp ${DIST_DOCS} dwm-${VERSION}
 	tar -cf dwm-${VERSION}.tar dwm-${VERSION}
 	gzip dwm-${VERSION}.tar
 	rm -rf dwm-${VERSION}

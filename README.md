@@ -2,11 +2,34 @@
 
 An X11 desktop with six workspaces, a built-in status bar, and an Eww panel for Wi-Fi, Bluetooth, audio, brightness, and power. Based on [siduck/chadwm](https://github.com/siduck/chadwm).
 
-[Install](#install-on-arch-linux) · [Shortcuts](#shortcuts) · [Themes](#wallpapers-and-bar-themes) · [Customize](#customize)
+[Screenshots](#screenshots) · [Install](#install-on-arch-linux) · [Shortcuts](#shortcuts) · [Themes](#wallpapers-and-bar-themes) · [Project layout](#project-layout)
 
-![ChadWM desktop preview](assets/wallpaper%203.png)
+## Screenshots
 
-![ChadWM desktop with an alternate wallpaper](assets/wallpaper.png)
+### Desktop bar and Quick Settings
+
+![ChadWM desktop with the top bar and Quick Settings open](assets/screenshots/desktop-quick-settings.png)
+
+### ChadWM Settings
+
+![ChadWM Settings on the Connections page](assets/screenshots/settings-connections.png)
+
+![Collapsible categories in the keyboard shortcut editor](assets/screenshots/settings-keyboard.png)
+
+### Appearance and theme pickers
+
+![Appearance page with the wallpaper gallery and desktop palette picker](assets/screenshots/settings-wallpaper-picker.png)
+
+![Rofi launcher theme picker and preview controls](assets/screenshots/settings-rofi-picker.png)
+
+<details>
+<summary>More desktop screenshots</summary>
+
+![ChadWM desktop preview](assets/screenshots/desktop-original.png)
+
+![ChadWM desktop with an alternate wallpaper](assets/screenshots/desktop-alternate.png)
+
+</details>
 
 ## Install on Arch Linux
 
@@ -17,7 +40,7 @@ sudo pacman -S --needed base-devel git libx11 libxinerama libxft libxrender \
   libxi libxrandr fontconfig freetype2 imlib2
 sudo pacman -S --needed xorg-server xorg-xinit xorg-xrandr xorg-xrdb \
   xorg-xset xorg-xsetroot xorg-setxkbmap dash feh ttf-jetbrains-mono-nerd \
-  rofi alacritty psmisc
+  rofi alacritty psmisc python
 ```
 
 For Quick Settings, install [`eww` from the AUR](https://aur.archlinux.org/packages/eww) with your preferred AUR helper, or follow [Eww’s X11 build guide](https://elkowar.github.io/eww/eww.html). Check that `eww --version` runs.
@@ -38,7 +61,7 @@ Link Eww so edits in the repo take effect when you reload it. If you have an exi
 ```sh
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 mkdir -p "$config_home"
-ln -sT "$HOME/.config/chadwm/eww" "$config_home/eww"
+ln -sT "$HOME/.config/chadwm/config/eww" "$config_home/eww"
 ```
 
 ### Start ChadWM
@@ -69,6 +92,7 @@ Type=Application
 | --- | --- | --- |
 | Wi-Fi | `networkmanager`, `python-gobject`, `nm-connection-editor` | NetworkManager must manage the adapter. The editor package is for the **Network settings** button. |
 | Bluetooth | `bluez`, `blueman`, `python-gobject` | Start `bluetooth.service`. Blueman handles pairing prompts. |
+| ChadWM Settings | `python-gobject`, `gtk3`, `sudo` | Uses the existing ChadWM build tools and opens Alacritty for installation authorization. |
 | Audio | `libpulse` | Provides `pactl`. Use a running PulseAudio server or PipeWire with `pipewire-pulse` and `wireplumber`. |
 | Brightness | `brightnessctl` | Requires a backlight device. If installed, `xorg-xbacklight` also sets the initial brightness on supported displays. |
 | Lock and sleep | `slock` | ChadWM uses systemd for suspend and hibernate. Configure hibernation on your system before using it. |
@@ -86,6 +110,7 @@ If you're setting up Bluetooth, run `sudo systemctl enable --now bluetooth.servi
 | Alt+U | Mount a USB drive at `~/media` |
 | Alt+Shift+U | Unmount the USB drive from `~/media` |
 | Alt+Shift+T | Open the desktop theme switcher |
+| Alt+Shift+S | Open ChadWM Settings |
 | Alt+Enter | Open Alacritty |
 | Alt+C | Open Rofi |
 | Alt+1 to Alt+6 | Switch workspace |
@@ -95,7 +120,19 @@ If you're setting up Bluetooth, run `sudo systemctl enable --now bluetooth.servi
 | Alt+L | Lock and hibernate |
 | Alt+Ctrl+Q | End the session |
 
-Click the network, Bluetooth, audio, or power icon in the bar to open Quick Settings. Use the Wi-Fi and Bluetooth arrows to browse connections. Right-click a connected row for **Disconnect**. **Power** expands its controls below the button.
+Click the network, Bluetooth, audio, or power icon in the bar or press **Alt+Ctrl+U** to open Quick Settings. Wi-Fi refreshes in the background when the panel opens. Use the Wi-Fi and Bluetooth arrows to browse connections and right-click a connected row for **Disconnect**. Select **ChadWM Settings** to open the Connections page.
+
+Click **us** or **ir** between the battery percentage and Bluetooth to switch keyboard layouts. **Shift+Space** switches layouts too.
+
+### Edit shortcuts in ChadWM Settings
+
+Press **Alt+Shift+S** or run `~/.config/chadwm/settings/chadwm-settings.py`. Select **Keyboard** in the sidebar to see the bindings from `chadwm/config.def.h`. Click a category to expand it or search to open matching categories automatically.
+
+Click **Edit** beside a shortcut to change it individually. To edit several shortcuts, check their boxes and click **Edit Selected**. Record a shortcut for each action or use **Skip** to move on. **Stop** ends the sequence and keeps the edits you already made.
+
+Select **Apply & Rebuild** to compile and install your changes. Enter your sudo password in Alacritty if prompted. After installation, choose **Reboot** to load the new shortcuts or **Later** to keep working and load them the next time ChadWM starts.
+
+**Connections** is the home page. Use it to switch Wi-Fi and Bluetooth on or off, or open NetworkManager's connection editor and Blueman's device manager.
 
 ### Monocle and window tabs
 
@@ -112,30 +149,54 @@ Monocle stacks the tiled windows on the current workspace so the focused window 
 
 ### USB drives
 
-**Alt+U** opens a terminal for the sudo prompt. If several USB filesystems are available, pick one in Rofi. The drive mounts at `~/media`, so that directory must be empty before mounting. A USB icon appears immediately to the left of the RAM icon while the drive is mounted. Press **Alt+Shift+U** and wait for confirmation before unplugging it. You can also run [`scripts/usb-media.py`](scripts/usb-media.py) with `mount` or `unmount` from your terminal.
+In **ChadWM Settings → USB drives**, choose a USB drive and select **Mount** or **Unmount**. Follow the sudo prompt in Alacritty. Drives use `~/media`, so that directory must be empty before you mount a drive.
+
+**Alt+U** opens a terminal for the sudo prompt. If several USB filesystems are available, pick one in Rofi. A USB icon appears to the left of the RAM icon while a drive is mounted. Press **Alt+Shift+U** and wait for confirmation before unplugging it. You can also run [`usb-media.py`](scripts/hardware/usb-media.py) with `mount` or `unmount` from your terminal.
+
+### Displays
+
+Open **ChadWM Settings → Displays** to extend the desktop or use only the selected monitor. Choose each display's resolution and desktop zoom. For example, 125% zoom makes the whole desktop on that monitor larger. Enable **Use this zoom on all displays** to share the zoom setting. Applied settings are restored at login and when displays reconnect. **Alt+P** reapplies the saved layout.
 
 ## Wallpapers and bar themes
 
-Press **Alt+Shift+T** or run `~/.config/chadwm/scripts/theme-menu.sh`. The switcher uses your Rofi launcher theme. Pick **Match wallpaper and desktop colors** to browse wallpapers that go with a palette, or use **Change wallpaper** and **Change desktop colors** independently. Desktop colors apply to the bar and Quick Settings. Your selection is saved in `${XDG_STATE_HOME:-$HOME/.local/state}/chadwm/theme` and restored at login.
+Press **Alt+Shift+T** to open **Appearance** in ChadWM Settings. On **Desktop**, choose a wallpaper or a palette and use the apply button. Choosing a palette shows matching wallpapers. When both choices change, use **Apply Both** or open **Apply Only** to save one. Clear **Matching wallpapers only** to browse the full collection. The desktop palette applies to the bar, Quick Settings, and ChadWM Settings.
 
-The menu groups **24 images** from the [ML4W wallpaper collection](https://github.com/mylinuxforwork/wallpaper) across the eight bar palettes. Choose **Download ML4W wallpapers** once, or run the command below. It uses `curl` and stores the images in the checkout’s ignored `wallpapers/` directory.
+On **Rofi launcher**, choose an installed theme and use **Preview in Rofi** or **Apply Rofi Theme**. The bundled **LinUtil** option comes from the SideTab Nord configuration used by earlier LinUtil releases. [DWM Titus theme source](https://github.com/ChrisTitusTech/dwm-titus/blob/8a178bcf7aff2c79061ea1997d3d4dc9cdb5aad0/config/rofi/themes/sidetab-nord.rasi)
+
+On **GTK apps**, choose one of the 15 bundled DWM Titus themes and select **Apply GTK Theme**. Reopen GTK applications to see the change. [DWM Titus GTK themes](https://github.com/ChrisTitusTech/dwm-titus/tree/8e98f59093028fa695fdea64a1b2bbad345088a9/assets/themes)
+
+The gallery includes the **220 images** in the [ML4W wallpaper collection](https://github.com/mylinuxforwork/wallpaper) at the pinned revision. It uses curated pairings and recommends additional images by color similarity. Choose **Download ML4W Wallpapers** or run the command below. The full collection is about 790 MB. Downloads use `curl`, skip complete files, resume partial files, and store images in the ignored `assets/wallpapers/ml4w/` directory.
 
 ```sh
-~/.config/chadwm/scripts/theme-menu.sh --download
+~/.config/chadwm/scripts/appearance/theme-menu.sh --download
 ```
 
 The bar blends between palettes. Wallpapers fade in with an active X11 compositor such as `xcompmgr` and Python GTK bindings (`python-gobject` and `gtk3` on Arch). Without those, wallpaper changes apply immediately.
 
 If upgrading an existing installation, [rebuild ChadWM](#customize) and start a fresh session once to load the shortcut and live bar colors. Subsequent switches apply in the running session.
 
+## Project layout
+
+| Folder | Contents |
+| --- | --- |
+| [`chadwm/`](chadwm/) | Native window manager, layout code, and [keybindings](chadwm/config.def.h). |
+| [`settings/`](settings/) | GTK settings app, shortcut editor, Appearance, and hardware pages. |
+| [`config/`](config/) | Eww Quick Settings, Rofi launcher configuration, and X11 configuration examples. |
+| [`scripts/session/`](scripts/session/) | Session startup, status bar, Quick Settings actions, and the keyboard layout toggle. |
+| [`scripts/hardware/`](scripts/hardware/) | XRandR display configuration and USB mount controls. |
+| [`scripts/appearance/`](scripts/appearance/) | Wallpaper download, desktop palette switching, and wallpaper fades. |
+| [`scripts/tools/`](scripts/tools/) | Standalone utilities. |
+| [`themes/`](themes/) | Bar palettes, Rofi themes, GTK themes, and the wallpaper catalog. |
+| [`assets/`](assets/) | The default wallpaper, downloaded wallpapers, and README screenshots. |
+
+`scripts/run.sh` remains the session entry point. Compatibility links keep existing shortcuts, Eww links, and Rofi theme selections working. Existing `wallpapers/` caches are also recognized.
+
 ## Customize
 
-- [`chadwm/config.def.h`](chadwm/config.def.h) sets keybindings, layouts, and colors for windows and tabs. [`scripts/bar_themes/`](scripts/bar_themes/) holds the switchable bar palettes, and [`scripts/wallpapers.tsv`](scripts/wallpapers.tsv) groups the wallpapers.
-- [`scripts/displays.sh`](scripts/displays.sh) keeps the laptop display primary and extends the desktop to newly connected displays on its right. ChadWM runs it when an output connects. After unplugging a monitor, press **Alt+P** or run `~/.config/chadwm/scripts/displays.sh` to turn off the disconnected output and shrink the desktop. The `DP-2` preset keeps its 1080p mode and 1.25× scale.
-- [`scripts/run.sh`](scripts/run.sh) starts the session, sets the desktop wallpaper, and launches the compositor, Eww, and the bar.
-- [`scripts/bar.sh`](scripts/bar.sh) controls the clock, battery, RAM, updates, and connection indicators.
-- [`eww/eww.yuck`](eww/eww.yuck) controls the panel layout, and [`eww/eww.scss`](eww/eww.scss) controls its colors. Run `eww reload` to apply changes.
-- Try the bundled [Rofi theme](rofi/config.rasi) with `rofi -config "$HOME/.config/chadwm/rofi/config.rasi" -show drun`.
+- Edit [`chadwm/config.def.h`](chadwm/config.def.h) for native keybindings, layouts, and window colors. Edit [`themes/bar/`](themes/bar/) for switchable bar palettes.
+- Edit [`config/eww/eww.yuck`](config/eww/eww.yuck) and [`config/eww/eww.scss`](config/eww/eww.scss) for Quick Settings. Run `eww reload` to apply changes.
+- Try the bundled Rofi configuration with `rofi -config "$HOME/.config/chadwm/config/rofi/config.rasi" -show drun`.
+- Automatic display settings keep the laptop primary in extended mode. The `DP-2` preset uses 1080p and 80% desktop zoom.
 
 <details>
 <summary>Rebuild after editing config.def.h</summary>
@@ -156,5 +217,5 @@ Start a new ChadWM session to load the rebuilt binary.
 ## Troubleshooting
 
 - **ChadWM doesn't start.** Run `command -v chadwm`. The default install location is `/usr/local/bin/chadwm`.
-- **Quick Settings doesn't open.** Check that `eww list-windows` shows `quick-settings`. To test the launcher, run `~/.config/chadwm/scripts/panel-menu.sh quick-settings` from the X11 session. Check `eww logs` for errors.
+- **Quick Settings doesn't open.** Check that `eww list-windows` shows `quick-settings`. To test the launcher, run `~/.config/chadwm/scripts/session/panel-menu.sh quick-settings` from the X11 session. Check `eww logs` for errors.
 - **Wi-Fi or Bluetooth is missing.** Check that the corresponding service is active and the adapter is available. The feature table above lists the packages for each control.

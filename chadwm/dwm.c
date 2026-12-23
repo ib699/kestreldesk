@@ -366,6 +366,7 @@ static Systray *systray = NULL;
 static const char broken[] = "broken";
 static char stext[1024];
 static char barclock[64];
+static const char *barlanguage = "--";
 static int barwifi = 1, barbluetooth = 1;
 static int screen;
 static int sw, sh;      /* X display screen geometry width, height */
@@ -393,6 +394,7 @@ static void (*handler[LASTEvent])(XEvent *) = {
     [ResizeRequest] = resizerequest,
     [UnmapNotify] = unmapnotify};
 static Atom wmatom[WMLast], netatom[NetLast], xatom[XLast];
+static Atom xkbrulesatom;
 static int running = 1;
 static Cur *cursor[CurLast];
 static Clr **scheme, clrborder;
@@ -418,7 +420,7 @@ struct Monitor {
   int nmaster;
   int num;
   int by;             /* bar geometry */
-  int statusx, controlsx;
+  int statusx, languagex, controlsx;
   int ty;             /* tab bar geometry */
   int mx, my, mw, mh; /* screen size */
   int wx, wy, ww, wh; /* window area  */
@@ -448,9 +450,9 @@ struct Monitor {
   Pertag *pertag;
 };
 
-#include "vanitygaps.c"
-#include "movestack.c"
-#include "shiftview.c"
+#include "layouts/vanitygaps.c"
+#include "layouts/movestack.c"
+#include "layouts/shiftview.c"
 
 struct Pertag {
 	unsigned int curtag, prevtag; /* current and previous tag */
@@ -612,7 +614,7 @@ void attachstack(Client *c) {
 
 void buttonpress(XEvent *e) {
   unsigned int i, click;
-  int x, statusx, controlsx;
+  int x, statusx, languagex, controlsx;
   int loop;
   Arg arg = {0};
   Client *c;
@@ -622,6 +624,7 @@ void buttonpress(XEvent *e) {
   click = ClkRootWin;
   m = wintomon(ev->window);
   statusx = m ? m->statusx : 0;
+  languagex = m ? m->languagex : 0;
   controlsx = m ? m->controlsx : 0;
   /* focus monitor if necessary */
   if (m && m != selmon) {
@@ -651,6 +654,10 @@ void buttonpress(XEvent *e) {
     if (ev->x < x + TEXTW(selmon->ltsymbol)) {
       click = ClkLtSymbol;
       goto execute_handler;
+    }
+    if (ev->x >= languagex && ev->x < controlsx && ev->button == Button1) {
+      spawn(&(Arg){.v = langcmd});
+      return;
     }
     if (ev->x >= controlsx && ev->x < controlsx + (int)LENGTH(barcontrols) * bariconw) {
       if (ev->button == Button1)
@@ -1490,12 +1497,15 @@ static int drawbaricon(int x, int y, int h, const char *icon, Fnt *iconfonts) {
 
 void drawbar(Monitor *m) {
   int x, y = borderpx, w, stw = 0;
+  const int languagepad = 2;
   int bh_n = bh - borderpx * 2;
   int barw = m->ww - (floatbar ? m->gappov * 2 : 0);
   int bar_end, title_end, clock_x, clock_w, title_pad;
   int boxs = drw->fonts->h / 9;
   int boxw = drw->fonts->h / 6 + 2;
   unsigned int i, active, occ = 0, urg = 0;
+  Fnt *textfonts = drw->fonts;
+  Fnt *languagefonts = baricons ? baricons : textfonts;
   Client *c;
 
   if (!m->showbar)
@@ -1510,8 +1520,15 @@ void drawbar(Monitor *m) {
 
   bar_end = barw - stw - borderpx;
   m->controlsx = bar_end - (int)LENGTH(barcontrols) * bariconw;
-  m->statusx = drawstatusbar(m->controlsx, bh_n, stext);
+  drw->fonts = languagefonts;
+  w = TEXTW(barlanguage) - lrpad / 2 + languagepad;
+  drw->fonts = textfonts;
+  m->languagex = m->controlsx - w;
+  m->statusx = drawstatusbar(m->languagex, bh_n, stext);
   drw_setscheme(drw, scheme[SchemeBarAccent]);
+  drw->fonts = languagefonts;
+  drw_text(drw, m->languagex, y - 2, w, bh_n, languagepad, barlanguage, 0);
+  drw->fonts = textfonts;
   x = m->controlsx;
   for (i = 0; i < LENGTH(barcontrols); i++) {
     const char *icon = barcontrols[i];
@@ -2562,6 +2579,25 @@ static void updatebarcolors(void) {
       XSetWindowBackground(dpy, m->barwin, scheme[SchemeBar][ColBg].pixel);
 }
 
+static void updatebarlanguage(void) {
+  XTextProperty prop;
+  char **names;
+  int count;
+
+  barlanguage = "--";
+  if (!XGetTextProperty(dpy, root, &prop, xkbrulesatom))
+    return;
+  if (XTextPropertyToStringList(&prop, &names, &count)) {
+    /* _XKB_RULES_NAMES stores rules, model, layout, variant, and options. */
+    if (count > 2 && !strcmp(names[2], "us"))
+      barlanguage = "us";
+    else if (count > 2 && !strcmp(names[2], "ir"))
+      barlanguage = "ir";
+    XFreeStringList(names);
+  }
+  XFree(prop.value);
+}
+
 void propertynotify(XEvent *e) {
   Client *c;
   Window trans;
@@ -2578,6 +2614,10 @@ void propertynotify(XEvent *e) {
   }
   if ((ev->window == root) && (ev->atom == XA_WM_NAME))
     updatestatus();
+  else if (ev->window == root && ev->atom == xkbrulesatom) {
+    updatebarlanguage();
+    drawbars();
+  }
   else if (ev->window == root && ev->atom == XA_RESOURCE_MANAGER) {
     updatebarcolors();
     drawbars();
@@ -2801,7 +2841,7 @@ void restack(Monitor *m) {
 void run(void) {
   XEvent ev;
   static const char *displays[] = {
-    "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/displays.sh\" --hotplug", NULL
+    "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/hardware/displays.sh\" --hotplug", NULL
   };
   /* main event loop */
   XSync(dpy, False);
@@ -3072,6 +3112,7 @@ void setup(void) {
   updategeom();
   /* init atoms */
   utf8string = XInternAtom(dpy, "UTF8_STRING", False);
+  xkbrulesatom = XInternAtom(dpy, "_XKB_RULES_NAMES", False);
   wmatom[WMProtocols] = XInternAtom(dpy, "WM_PROTOCOLS", False);
   wmatom[WMDelete] = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
   wmatom[WMState] = XInternAtom(dpy, "WM_STATE", False);
@@ -3120,6 +3161,7 @@ void setup(void) {
   updatesystray();
   /* init bars */
   updatebars();
+  updatebarlanguage();
   updatestatus();
   updatebarpos(selmon);
   updatepreview();
@@ -3325,7 +3367,7 @@ void togglebar(const Arg *arg) {
 
 void closequicksettings(void) {
   static const char *command[] = {
-    "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/panel-menu.sh\" close-quick-settings", NULL
+    "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/session/panel-menu.sh\" close-quick-settings", NULL
   };
   spawn(&(Arg){.v = command});
 }
@@ -3333,7 +3375,7 @@ void closequicksettings(void) {
 void togglequicksettings(const Arg *arg) {
   char monitor[16];
   const char *command[] = {
-    "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/panel-menu.sh\" quick-settings \"$1\"",
+    "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/session/panel-menu.sh\" quick-settings \"$1\"",
     "quick-settings", monitor, NULL
   };
 

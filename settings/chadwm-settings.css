@@ -1,0 +1,324 @@
+@define-color settings_panel mix(@settings_bg, @settings_surface, 0.55);
+@define-color settings_fg mix(@settings_text, #ffffff, 0.60);
+@define-color settings_muted mix(@settings_fg, @settings_bg, 0.30);
+@define-color settings_border mix(@settings_surface, @settings_fg, 0.14);
+@define-color settings_hover mix(@settings_surface, @settings_accent, 0.10);
+@define-color settings_selected mix(@settings_surface, @settings_accent, 0.21);
+
+window.chadwm-settings {
+    background-color: @settings_bg;
+    color: @settings_fg;
+    font-family: "Adwaita Sans", "DejaVu Sans", sans-serif;
+    font-size: 15px;
+}
+
+.chadwm-settings .settings-header {
+    min-height: 42px;
+    padding: 6px 12px;
+    background: @settings_panel;
+    border-bottom: 1px solid @settings_border;
+    box-shadow: none;
+    color: @settings_fg;
+}
+
+.chadwm-settings .settings-sidebar {
+    background-color: @settings_panel;
+    border-right: 1px solid @settings_border;
+    padding: 14px 10px;
+}
+
+.chadwm-settings .settings-sidebar row {
+    min-height: 24px;
+    margin-bottom: 4px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    color: @settings_muted;
+}
+
+.chadwm-settings .settings-sidebar row:hover {
+    background-color: @settings_hover;
+    color: @settings_fg;
+}
+
+.chadwm-settings .settings-sidebar row:selected {
+    background-color: @settings_selected;
+    color: @settings_accent;
+    font-weight: 700;
+}
+
+.chadwm-settings .page-title {
+    font-size: 26px;
+    font-weight: 700;
+}
+
+.chadwm-settings .settings-muted {
+    color: @settings_muted;
+}
+
+.chadwm-settings .settings-search {
+    min-height: 38px;
+    padding: 0 12px;
+    border: 1px solid @settings_border;
+    border-radius: 9px;
+    background-color: @settings_panel;
+    color: @settings_fg;
+}
+
+.chadwm-settings .settings-search:focus {
+    border-color: @settings_accent;
+}
+
+.chadwm-settings .settings-list,
+.chadwm-settings .connection-card,
+.chadwm-settings .appearance-gallery {
+    border: 1px solid @settings_border;
+    border-radius: 12px;
+    background-color: @settings_panel;
+}
+
+.chadwm-settings .appearance-tabs button:checked,
+.chadwm-settings .appearance-gallery flowboxchild:selected {
+    background: @settings_selected;
+    color: @settings_accent;
+}
+
+.chadwm-settings .appearance-tabs button {
+    background: @settings_panel;
+    color: @settings_fg;
+    border-color: @settings_border;
+    box-shadow: none;
+}
+
+.theme-picker-menu {
+    background: @settings_panel;
+    color: @settings_fg;
+    border-color: @settings_border;
+    border-radius: 12px;
+    font-family: "Adwaita Sans", "DejaVu Sans", sans-serif;
+    font-size: 15px;
+}
+
+.theme-picker-menu list,
+.theme-picker-menu row {
+    background: transparent;
+    color: @settings_fg;
+}
+
+.theme-picker-menu row {
+    border-radius: 7px;
+    padding: 8px 10px;
+}
+
+.theme-picker-menu row:hover,
+.theme-picker-menu row:focus {
+    background: @settings_hover;
+}
+
+.theme-picker-menu row.chosen {
+    background: @settings_selected;
+    color: @settings_accent;
+    font-weight: 700;
+}
+
+.theme-picker-menu .theme-picker-search {
+    background: @settings_bg;
+    color: @settings_fg;
+    border: 1px solid @settings_border;
+    border-radius: 8px;
+    min-height: 32px;
+    padding: 0 8px;
+}
+
+.chadwm-settings .appearance-gallery flowboxchild {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 5px;
+}
+
+.chadwm-settings .appearance-gallery flowboxchild:hover {
+    background-color: @settings_hover;
+}
+
+.chadwm-settings .appearance-gallery flowboxchild:selected {
+    border-color: @settings_accent;
+}
+
+.chadwm-settings .appearance-theme-list row {
+    padding: 11px 13px;
+    border-bottom: 1px solid @settings_border;
+    color: @settings_fg;
+}
+
+.chadwm-settings .appearance-theme-list row:last-child {
+    border-bottom: none;
+}
+
+.chadwm-settings .appearance-theme-list row:hover {
+    background-color: @settings_hover;
+}
+
+.chadwm-settings .appearance-theme-list row:selected {
+    background-color: @settings_selected;
+    color: @settings_accent;
+}
+
+.chadwm-settings .gtk-theme-sample {
+    border: 1px solid @settings_border;
+    border-radius: 8px;
+}
+
+.chadwm-settings .gtk-sample-controls {
+    padding: 9px 12px;
+    border-radius: 7px 7px 0 0;
+    font-weight: 700;
+}
+
+.chadwm-settings box.gtk-sample-background {
+    padding: 12px;
+    border-radius: 0 0 7px 7px;
+}
+
+.chadwm-settings .gtk-sample-accent {
+    border-radius: 5px;
+    padding: 4px 8px;
+}
+
+.chadwm-settings list, .chadwm-settings row {
+    background-color: transparent;
+}
+
+.chadwm-settings .settings-list row {
+    border-bottom: 1px solid @settings_border;
+    color: @settings_fg;
+}
+
+.chadwm-settings .settings-list row:last-child {
+    border-bottom: none;
+}
+
+.chadwm-settings .settings-list row:hover {
+    background-color: @settings_hover;
+}
+
+.chadwm-settings .settings-list row:selected {
+    background-color: @settings_selected;
+}
+
+.chadwm-settings .shortcut-category {
+    border-bottom: 1px solid @settings_border;
+}
+
+.chadwm-settings .shortcut-category:last-child {
+    border-bottom: none;
+}
+
+.chadwm-settings .shortcut-category > title {
+    padding: 13px 15px;
+    color: @settings_fg;
+    font-weight: 700;
+}
+
+.chadwm-settings .shortcut-category > title:hover {
+    background-color: @settings_hover;
+}
+
+.chadwm-settings .shortcut-category > title > arrow {
+    margin-right: 8px;
+    color: @settings_accent;
+}
+
+.chadwm-settings .settings-list check {
+    background: @settings_bg;
+    border-color: @settings_border;
+}
+
+.chadwm-settings .settings-list check:hover {
+    border-color: @settings_accent;
+}
+
+.chadwm-settings .settings-list check:checked {
+    background: @settings_accent;
+    border-color: @settings_accent;
+    color: @settings_bg;
+}
+
+.chadwm-settings .keycap {
+    min-width: 16px;
+    padding: 3px 7px;
+    border: 1px solid @settings_border;
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    background-color: @settings_bg;
+    color: @settings_fg;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.chadwm-settings .pending .keycap {
+    border-color: @settings_accent;
+    color: @settings_accent;
+}
+
+.chadwm-settings .settings-button {
+    background: @settings_surface;
+    border: 1px solid @settings_border;
+    border-radius: 8px;
+    box-shadow: none;
+    color: @settings_fg;
+    min-height: 26px;
+    padding: 4px 12px;
+    text-shadow: none;
+}
+
+.chadwm-settings .settings-button:hover {
+    background: @settings_hover;
+}
+
+.chadwm-settings .settings-button.suggested-action {
+    background: @settings_accent;
+    border-color: transparent;
+    color: #14171d;
+    font-weight: 700;
+}
+
+.chadwm-settings .settings-button.suggested-action:hover {
+    background: mix(@settings_accent, #ffffff, 0.14);
+}
+
+.chadwm-settings .settings-button:disabled {
+    background: @settings_panel;
+    border-color: @settings_border;
+    color: mix(@settings_muted, @settings_bg, 0.34);
+}
+
+.chadwm-settings .settings-button:focus,
+.chadwm-settings .settings-sidebar row:focus {
+    outline-color: @settings_accent;
+}
+
+.chadwm-settings .card-title,
+.chadwm-settings .capture-action {
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.chadwm-settings .connection-icon {
+    min-width: 46px;
+    min-height: 46px;
+    background-color: @settings_selected;
+    border-radius: 11px;
+    color: @settings_accent;
+}
+
+.chadwm-settings .capture-keys {
+    padding: 16px;
+    border: 1px solid @settings_border;
+    border-radius: 10px;
+    background-color: @settings_panel;
+}
+
+.chadwm-settings .capture-keys .keycap {
+    padding: 5px 10px;
+    font-size: 15px;
+}
