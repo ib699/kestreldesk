@@ -1,1 +1,0 @@
-../settings/chadwm-settings.py

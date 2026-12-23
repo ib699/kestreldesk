@@ -11,7 +11,7 @@ configuration{
     display-drun: "   Apps ";
 }
 
-@theme "themes/everblush.rasi"
+@theme "../../themes/rofi/everblush.rasi"
 
 element-text, element-icon , mode-switcher {
     background-color: inherit;

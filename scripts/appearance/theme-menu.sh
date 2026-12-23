@@ -2,10 +2,6 @@
 
 project_dir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/../.." && pwd) || exit 1
 wallpaper_dir="$project_dir/assets/wallpapers/ml4w"
-# Keep using the cache in older checkouts until it is moved.
-if [[ -d "$project_dir/wallpapers" && ! -L "$project_dir/wallpapers" ]]; then
-    wallpaper_dir="$project_dir/wallpapers"
-fi
 catalog="$project_dir/themes/wallpapers.tsv"
 collection="https://raw.githubusercontent.com/mylinuxforwork/wallpaper/9e9d463d80e6090e1a60cfdfbd17dcd82eddd779"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/chadwm"

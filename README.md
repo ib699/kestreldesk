@@ -69,7 +69,7 @@ ln -sT "$HOME/.config/chadwm/config/eww" "$config_home/eww"
 From a text console, run:
 
 ```sh
-startx "$HOME/.config/chadwm/scripts/run.sh"
+startx "$HOME/.config/chadwm/scripts/session/run.sh"
 ```
 
 <details>
@@ -80,7 +80,7 @@ Create `/usr/share/xsessions/chadwm.desktop` with the following content. Replace
 ```ini
 [Desktop Entry]
 Name=ChadWM
-Exec=/home/YOUR_USER/.config/chadwm/scripts/run.sh
+Exec=/home/YOUR_USER/.config/chadwm/scripts/session/run.sh
 Type=Application
 ```
 
@@ -189,7 +189,7 @@ If upgrading an existing installation, [rebuild ChadWM](#customize) and start a 
 | [`themes/`](themes/) | Bar palettes, Rofi themes, GTK themes, and the wallpaper catalog. |
 | [`assets/`](assets/) | The default wallpaper, downloaded wallpapers, and README screenshots. |
 
-`scripts/run.sh` remains the session entry point. Compatibility links keep existing shortcuts, Eww links, and Rofi theme selections working. Existing `wallpapers/` caches are also recognized.
+The session entry point is [`scripts/session/run.sh`](scripts/session/run.sh). If upgrading from the old layout, point your login entry at that script and link Eww to `config/eww/`. Move previously downloaded wallpapers into `assets/wallpapers/ml4w/`.
 
 ## Customize
 

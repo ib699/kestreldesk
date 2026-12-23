@@ -16,9 +16,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 PALETTES = PROJECT / "themes/bar"
 DEFAULT_WALLPAPER = PROJECT / "assets/wallpapers/chad.png"
 GTK_THEME_ASSETS = PROJECT / "themes/gtk"
-LEGACY_WALLPAPERS = PROJECT / "wallpapers"
-WALLPAPERS = (LEGACY_WALLPAPERS if LEGACY_WALLPAPERS.is_dir() and not LEGACY_WALLPAPERS.is_symlink()
-              else PROJECT / "assets/wallpapers/ml4w")
+WALLPAPERS = PROJECT / "assets/wallpapers/ml4w"
 THEME_STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "chadwm/theme"
 THEME_DIRECTIVE = re.compile(
     r'/\*.*?\*/|//[^\n]*|(?P<directive>^[ \t]*@theme[ \t]+"(?P<theme>(?:\\.|[^"\\\n])*)"[ \t]*;?)',
