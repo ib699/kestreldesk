@@ -24,10 +24,11 @@ from keybindings import KeyConfig, Shortcut
 from theme_settings import Appearance, palette_colors, saved_desktop
 from connection_settings import ConnectionPage
 from hardware_settings import DisplayPage, PointerPage, UsbPage
+from popups import ACCEPT, CANCEL, SettingsPopups
 
 
 SETTINGS = Path(__file__).resolve().parent
-SOURCE = SETTINGS.parent / "chadwm"
+SOURCE = SETTINGS.parent / "KestrelDesk"
 MASKS = {
     "ControlMask": (Gdk.ModifierType.CONTROL_MASK, "Ctrl"),
     "Mod1Mask": (Gdk.ModifierType.MOD1_MASK, "Alt"),
@@ -74,10 +75,10 @@ LAUNCHERS = {
     "light_down": "Lower the brightness", "light_up": "Raise the brightness",
     "screenshotcmd": "Take a screenshot", "rofi -show drun": "Open the app launcher",
     "usb-media.py": "Mount a USB drive", "alacritty": "Open the terminal",
-    "theme-menu.sh": "Open the theme switcher", "chadwm-settings.py": "Open KestrelDesk Settings",
+    "theme-menu.sh": "Open the theme switcher", "kestreldesk-settings.py": "Open KestrelDesk Settings",
     "displays.sh": "Refresh the display layout", "langcmd": "Switch the keyboard language",
     "chromium": "Open Chromium", "lockcmd": "Lock and hibernate",
-    "killall bar.sh chadwm": "End the KestrelDesk session", "thunar": "Open the file manager",
+    "killall bar.sh kestreldesk": "End the KestrelDesk session", "thunar": "Open the file manager",
 }
 SHORTCUT_CATEGORIES = {
     "Apps & tools": "",
@@ -101,7 +102,7 @@ def shortcut_category(binding):
             return "Audio & brightness"
         if "displays.sh" in arg:
             return "Displays"
-        if any(command in arg for command in ("theme-menu.sh", "langcmd", "lockcmd", "killall bar.sh chadwm")):
+        if any(command in arg for command in ("theme-menu.sh", "langcmd", "lockcmd", "killall bar.sh kestreldesk")):
             return "Session & desktop"
         return "Apps & tools"
     return next((category for category, functions in SHORTCUT_CATEGORIES.items()
@@ -215,7 +216,7 @@ def rebuild(source, original, updated, install=install_binary):
         lock = os.open(source, os.O_RDONLY)
         stack.callback(os.close, lock)
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        staging = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="chadwm-build-"))) / "chadwm"
+        staging = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="kestreldesk-build-"))) / "KestrelDesk"
         if header.read_text() != original:
             raise ValueError("config.def.h changed on disk. Reopen Settings to load it.")
         shutil.copytree(source, staging, ignore=shutil.ignore_patterns("config.h", "*.o", "dwm"))
@@ -224,7 +225,7 @@ def rebuild(source, original, updated, install=install_binary):
         if result.returncode:
             raise ValueError("KestrelDesk could not build.\n\n" + (result.stderr or result.stdout).strip())
 
-        executable = shutil.which(str(Path.home() / ".local/bin/chadwm")) or shutil.which("chadwm")
+        executable = shutil.which(str(Path.home() / ".local/bin/kestreldesk")) or shutil.which("kestreldesk")
         if not executable:
             raise ValueError("KestrelDesk is missing from PATH. Install it once from the project before rebinding.")
         if header.read_text() != original:
@@ -246,7 +247,7 @@ def rebuild(source, original, updated, install=install_binary):
 
 class Settings(Gtk.Application):
     def __init__(self):
-        super().__init__(application_id="io.github.ib699.ChadwmSettings",
+        super().__init__(application_id="io.github.ib699.KestrelDeskSettings",
                          flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.add_main_option("appearance", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
                              "Open the Appearance page", None)
@@ -265,6 +266,8 @@ class Settings(Gtk.Application):
 
     def do_command_line(self, command):
         self.activate()
+        if self.popups.active:
+            return 0
         for page in ("appearance", "connections"):
             if command.get_options_dict().contains(page):
                 self.stack.set_visible_child_name(page)
@@ -275,7 +278,7 @@ class Settings(Gtk.Application):
         palette = settings_palette()
         if palette != self.palette:
             colors = "".join(f"@define-color settings_{name} {value};\n" for name, value in palette.items())
-            self.css.load_from_data((colors + (SETTINGS / "chadwm-settings.css").read_text()).encode())
+            self.css.load_from_data((colors + (SETTINGS / "kestreldesk-settings.css").read_text()).encode())
             self.palette = palette
 
     def do_activate(self):
@@ -287,7 +290,7 @@ class Settings(Gtk.Application):
         self.window = Gtk.ApplicationWindow(application=self, title="KestrelDesk Settings")
         self.window.set_default_size(960, 620)
         self.window.set_type_hint(Gdk.WindowTypeHint.DIALOG)
-        self.window.get_style_context().add_class("chadwm-settings")
+        self.window.get_style_context().add_class("kestreldesk-settings")
         self.refresh_style()
         Gtk.StyleContext.add_provider_for_screen(self.window.get_screen(), self.css,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -299,17 +302,18 @@ class Settings(Gtk.Application):
         header.get_style_context().add_class("settings-header")
         self.window.set_titlebar(header)
         stack = self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=100)
+        body = Gtk.Box()
+        self.popups = SettingsPopups(body)
         stack.add_titled(self.connections_page(), "connections", "Connections")
         stack.add_titled(Appearance(self, atomic_write), "appearance", "Appearance")
-        stack.add_titled(DisplayPage(), "displays", "Displays")
+        stack.add_titled(DisplayPage(self.popups.confirm_display), "displays", "Displays")
         stack.add_titled(UsbPage(), "usb", "USB drives")
         stack.add_titled(PointerPage(), "pointer", "Mouse & Touchpad")
         stack.add_titled(self.keyboard_page(), "keyboard", "Keyboard")
-        body = Gtk.Box()
         body.pack_start(self.sidebar(stack), False, False, 0)
         body.pack_start(stack, True, True, 0)
-        self.window.add(body)
-        self.window.connect("key-press-event", self.focus_search, stack)
+        self.window.add(self.popups)
+        self.window.connect("key-press-event", self.handle_window_key, stack)
 
         try:
             self.load_config((SOURCE / "config.def.h").read_text())
@@ -358,7 +362,9 @@ class Settings(Gtk.Application):
         sidebar.pack_start(navigation, False, False, 0)
         return sidebar
 
-    def focus_search(self, _window, event, stack):
+    def handle_window_key(self, _window, event, stack):
+        if self.popups.active:
+            return self.popups.handle_key(event)
         state = event.state & Gtk.accelerator_get_default_mod_mask()
         if event.keyval != Gdk.KEY_f or state != Gdk.ModifierType.CONTROL_MASK:
             return False
@@ -367,12 +373,15 @@ class Settings(Gtk.Application):
         return True
 
     def on_close(self, *_):
+        if self.popups.active:
+            self.popups.respond(CANCEL)
+            return True
         if self.busy:
             return True
         if not self.changes:
             return False
         return self.message("Discard shortcut changes?", "The current shortcuts will stay in use.",
-                            "Discard", "Keep Editing") != Gtk.ResponseType.ACCEPT
+                            "Discard", "Keep Editing", destructive=True) != ACCEPT
 
     def on_destroy(self, *_):
         self.window = None
@@ -426,7 +435,7 @@ class Settings(Gtk.Application):
         return page
 
     def connections_page(self):
-        return ConnectionPage(self.launch_manager)
+        return ConnectionPage(self.launch_manager, self.popups)
 
     def launch_manager(self, _button, command, package):
         if not shutil.which(command):
@@ -437,20 +446,8 @@ class Settings(Gtk.Application):
         except OSError as error:
             self.message("Could not open connection settings", str(error))
 
-    def message(self, title, detail, action=None, cancel="Close"):
-        dialog = Gtk.MessageDialog(
-            transient_for=self.window, modal=True, text=title, secondary_text=detail,
-            message_type=Gtk.MessageType.QUESTION if action else Gtk.MessageType.INFO,
-        )
-        dialog.get_style_context().add_class("chadwm-settings")
-        dialog.add_button(cancel, Gtk.ResponseType.CANCEL).get_style_context().add_class("settings-button")
-        if action:
-            accept = dialog.add_button(action, Gtk.ResponseType.ACCEPT)
-            accept.get_style_context().add_class("settings-button")
-        dialog.set_default_response(Gtk.ResponseType.CANCEL)
-        response = dialog.run()
-        dialog.destroy()
-        return response
+    def message(self, title, detail, action=None, cancel="Close", destructive=False):
+        return self.popups.message(title, detail, action, cancel, destructive)
 
     def on_search(self, entry):
         query = tuple(entry.get_text().casefold().split())
@@ -605,20 +602,11 @@ class Settings(Gtk.Application):
         index = row.index
         current = self.changes.get(index, self.config.bindings[index].shortcut)
         row.get_parent().select_row(row)
-        dialog = Gtk.Dialog(title="Change Shortcut", transient_for=self.window, modal=True)
-        dialog.get_style_context().add_class("chadwm-settings")
-        cancel = dialog.add_button("Stop" if progress else "Cancel", Gtk.ResponseType.CANCEL)
-        cancel.get_style_context().add_class("settings-button")
+        actions = [(CANCEL, "Stop" if progress else "Cancel", None)]
         if progress:
-            dialog.add_button("Skip", Gtk.ResponseType.REJECT).get_style_context().add_class("settings-button")
-        accept = dialog.add_button("Use Shortcut", Gtk.ResponseType.ACCEPT)
-        for style in ("settings-button", "suggested-action"):
-            accept.get_style_context().add_class(style)
-        dialog.set_response_sensitive(Gtk.ResponseType.ACCEPT, False)
-        content = dialog.get_content_area()
-        content.set_border_width(20)
-        content.set_spacing(14)
-        content.set_size_request(365, -1)
+            actions.append((Gtk.ResponseType.REJECT, "Skip", None))
+        actions.append((ACCEPT, "Use Shortcut", "suggested-action"))
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         if progress:
             step = Gtk.Label(label=f"Shortcut {progress[0]} of {progress[1]}")
             step.get_style_context().add_class("settings-muted")
@@ -637,12 +625,14 @@ class Settings(Gtk.Application):
         content.add(hint)
         candidate = None
         grabbed = False
+        grab_timer = None
+        accept = None
 
-        def capture(_dialog, event):
+        def capture(event):
             nonlocal candidate
             if event.is_modifier:
                 return True
-            keymap = Gdk.Keymap.get_for_display(dialog.get_display())
+            keymap = Gdk.Keymap.get_for_display(self.window.get_display())
             found, value, *_ = keymap.translate_keyboard_state(event.hardware_keycode, Gdk.ModifierType(0), 0)
             if not found or value in (0, Gdk.KEY_VoidSymbol):
                 return True
@@ -665,17 +655,15 @@ class Settings(Gtk.Application):
                 and signature == combination(self.config, self.changes.get(other, binding.shortcut))
             ), None)
             hint.set_text(f"Already assigned to “{conflict}”." if conflict else "Ready to use.")
-            dialog.set_response_sensitive(Gtk.ResponseType.ACCEPT, conflict is None)
+            accept.set_sensitive(conflict is None)
             return True
 
-        dialog.connect("key-press-event", capture)
-        dialog.show_all()
         # DWM passively grabs its global shortcuts. Capture them here as well.
-        seat = dialog.get_display().get_default_seat()
+        seat = self.window.get_display().get_default_seat()
 
         def grab_keyboard():
             nonlocal grabbed, grab_timer
-            result = seat.grab(dialog.get_window(), Gdk.SeatCapabilities.KEYBOARD,
+            result = seat.grab(self.window.get_window(), Gdk.SeatCapabilities.KEYBOARD,
                                False, None, None, None, None)
             grabbed = result == Gdk.GrabStatus.SUCCESS
             if not grabbed:
@@ -685,16 +673,21 @@ class Settings(Gtk.Application):
             grab_timer = None
             return GLib.SOURCE_REMOVE
 
-        # Wait for the window manager to map the dialog before asking X11 for a grab.
-        grab_timer = GLib.timeout_add(60, grab_keyboard)
+        def ready(buttons):
+            nonlocal accept, grab_timer
+            accept = buttons[ACCEPT]
+            accept.set_sensitive(False)
+            # Let the key that opened the recorder be released before taking the grab.
+            grab_timer = GLib.timeout_add(60, grab_keyboard)
+
         try:
-            response = dialog.run()
+            response = self.popups.run_card("Change Shortcut", "", actions, content=content,
+                                            on_key=capture, ready=ready)
         finally:
             if grab_timer is not None:
                 GLib.source_remove(grab_timer)
             if grabbed:
                 seat.ungrab()
-            dialog.destroy()
         if response == Gtk.ResponseType.ACCEPT and candidate:
             if combination(self.config, candidate) == combination(self.config, self.config.bindings[index].shortcut):
                 self.changes.pop(index, None)

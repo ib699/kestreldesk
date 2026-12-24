@@ -1,12 +1,12 @@
 #!/bin/dash
 
 project_dir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/../.." && pwd) || exit 1
-theme_state="${XDG_STATE_HOME:-$HOME/.local/state}/chadwm/theme"
+theme_state="${XDG_STATE_HOME:-$HOME/.local/state}/KestrelDesk/theme"
 active_theme=
 active_palette=
 
 publish_palette() {
-  printf 'chadwm.barPalette: %s\n' "$1" | xrdb -nocpp -merge
+  printf 'kestreldesk.barPalette: %s\n' "$1" | xrdb -nocpp -merge
 }
 
 occupied_background() {

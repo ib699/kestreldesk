@@ -4,8 +4,8 @@ project_dir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/../.." && pw
 export KESTRELDESK_DIR="$project_dir"
 export PATH="$HOME/.local/bin:$PATH"
 
-if ! command -v chadwm >/dev/null; then
-    printf 'KestrelDesk is missing from PATH. Build and install it from %s/chadwm.\n' "$project_dir" >&2
+if ! command -v kestreldesk >/dev/null; then
+    printf 'KestrelDesk is missing from PATH. Build and install it from %s/KestrelDesk.\n' "$project_dir" >&2
     exit 1
 fi
 
@@ -35,7 +35,7 @@ fi
 
 eww daemon </dev/null >/dev/null 2>&1 &
 
-if [ -f "${XDG_STATE_HOME:-$HOME/.local/state}/chadwm/usb-automount" ] &&
+if [ -f "${XDG_STATE_HOME:-$HOME/.local/state}/KestrelDesk/usb-automount" ] &&
    command -v udiskie >/dev/null; then
     udiskie --automount --no-tray --no-notify &
     automounter=$!
@@ -43,6 +43,6 @@ if [ -f "${XDG_STATE_HOME:-$HOME/.local/state}/chadwm/usb-automount" ] &&
 fi
 
 "$project_dir/scripts/session/bar.sh" &
-while chadwm; do
+while kestreldesk; do
     :
 done

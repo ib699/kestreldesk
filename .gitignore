@@ -1,8 +1,8 @@
-chadwm/dwm 
-chadwm/config.h 
-chadwm/*.o
-chadwm/*.orig
-chadwm/*.rej
+KestrelDesk/dwm
+KestrelDesk/config.h
+KestrelDesk/*.o
+KestrelDesk/*.orig
+KestrelDesk/*.rej
 .ccls-cache/
 setup*
 up.sh

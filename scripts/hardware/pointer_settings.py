@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "chadwm/pointer.json"
+STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "KestrelDesk/pointer.json"
 SPEED = "libinput Accel Speed"
 TOUCHPAD = {"scroll": "libinput Natural Scrolling Enabled", "tap": "libinput Tapping Enabled"}
 DEFAULT_SPEED = 40

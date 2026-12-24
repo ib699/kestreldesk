@@ -164,7 +164,7 @@ static const Key keys[] = {
     { MODKEY,                           XK_u,       spawn,          SHCMD("exec alacritty --hold -T 'Mount USB' -e \"" KESTRELDESK_DIR "/scripts/hardware/usb-media.py\" mount") },
     { MODKEY|ShiftMask,               XK_u,       spawn,          SHCMD("exec alacritty --hold -T 'Unmount USB' -e \"" KESTRELDESK_DIR "/scripts/hardware/usb-media.py\" unmount") },
     { MODKEY|ShiftMask,                 XK_t,       spawn,          SHCMD("exec \"" KESTRELDESK_DIR "/scripts/appearance/theme-menu.sh\"") },
-    { MODKEY|ShiftMask,                 XK_s,       spawn,          SHCMD("exec \"" KESTRELDESK_DIR "/settings/chadwm-settings.py\"") },
+    { MODKEY|ShiftMask,                 XK_s,       spawn,          SHCMD("exec \"" KESTRELDESK_DIR "/settings/kestreldesk-settings.py\"") },
     { MODKEY,                           XK_p,       spawn,          SHCMD("exec \"" KESTRELDESK_DIR "/scripts/hardware/displays.sh\"") },
     { ShiftMask,                        XK_space,   spawn,          {.v = langcmd } },
 
@@ -246,7 +246,7 @@ static const Key keys[] = {
     { MODKEY|ShiftMask,                 XK_w,       setborderpx,    {.i = default_border } },
 
     // kill dwm
-    { MODKEY|ControlMask,               XK_q,       spawn,        SHCMD("killall bar.sh chadwm") },
+    { MODKEY|ControlMask,               XK_q,       spawn,        SHCMD("killall bar.sh kestreldesk") },
 
     // kill window
     { MODKEY,                           XK_q,       killclient,     {0} },

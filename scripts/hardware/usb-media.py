@@ -176,9 +176,9 @@ def main():
     if os.geteuid() == 0:
         raise ValueError("Run this script as your regular desktop user.")
 
-    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or Path.home() / ".cache/chadwm")
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or Path.home() / ".cache/kestreldesk")
     runtime.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with (runtime / "chadwm-usb.lock").open("a") as lock:
+    with (runtime / "kestreldesk-usb.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if args.action == "mount":
             mount_usb(target, args.device)

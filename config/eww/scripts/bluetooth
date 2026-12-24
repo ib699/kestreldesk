@@ -191,7 +191,7 @@ def main():
     if action == "scan" and (snapshot(objects)["state"] != "On" or
                              not (args.settings or bluetooth_list_open())):
         return 0
-    lock_name = "chadwm-bluetooth-scan.lock" if action == "scan" else "chadwm-bluetooth.lock"
+    lock_name = "kestreldesk-bluetooth-scan.lock" if action == "scan" else "kestreldesk-bluetooth.lock"
     with (Path(GLib.get_user_runtime_dir()) / lock_name).open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -275,6 +275,15 @@ def ask_password(name, kind):
         dialog.destroy()
 
 
+def request_settings_password(name, kind):
+    print(json.dumps({"network": name, "security": kind}), flush=True)
+    reply = sys.stdin.readline()
+    password = json.loads(reply) if reply else None
+    if isinstance(password, str):
+        return password
+    return None
+
+
 def connection_settings(ap, kind, password):
     connection = NM.SimpleConnection.new()
     wireless = NM.SettingWireless.new()
@@ -303,7 +312,7 @@ def show_connection_error(name, message):
         dialog.destroy()
 
 
-def connect_to(client, identifier):
+def connect_to(client, identifier, settings=False):
     if not client.wireless_get_enabled():
         raise WifiError("Turn on Wi-Fi before connecting.")
     device, ap = find_access_point(client, identifier)
@@ -327,7 +336,8 @@ def connect_to(client, identifier):
     elif kind == "managed":
         raise WifiError("Set up this enterprise or legacy network in Network settings first.")
 
-    password = ask_password(name, kind) if personal else None
+    prompt = request_settings_password if settings else ask_password
+    password = prompt(name, kind) if personal else None
     if personal and password is None:
         return
     partial = connection_settings(ap, kind, password)
@@ -335,7 +345,7 @@ def connect_to(client, identifier):
     try:
         activate_new_profile(client, device, ap, previous, partial, password)
     except (WifiError, GLib.Error) as error:
-        if personal:
+        if personal and not settings:
             message = str(error) if isinstance(error, WifiError) else "Check the password and try again."
             show_connection_error(name, message)
         raise
@@ -399,7 +409,7 @@ def refresh_networks(client, warm, settings=False):
     if not client.wireless_get_enabled():
         update_panel(qs_wifi_scanning="false", qs_wifi_networks="[]")
         return 0
-    lock_path = Path(GLib.get_user_runtime_dir()) / "chadwm-wifi-scan.lock"
+    lock_path = Path(GLib.get_user_runtime_dir()) / "kestreldesk-wifi-scan.lock"
     with lock_path.open("a+") as lock:
         publish_networks(client)
         try:
@@ -516,7 +526,7 @@ def main():
     if args.action in ("warm", "scan"):
         return refresh_networks(client, warm=args.action == "warm")
 
-    lock_path = Path(GLib.get_user_runtime_dir()) / "chadwm-wifi.lock"
+    lock_path = Path(GLib.get_user_runtime_dir()) / "kestreldesk-wifi.lock"
     with lock_path.open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -530,7 +540,7 @@ def main():
         }[args.action])
         try:
             if args.action == "connect":
-                connect_to(client, args.identifier)
+                connect_to(client, args.identifier, settings=args.settings)
             elif args.settings:
                 change_settings(client, args.action, args.identifier)
             else:

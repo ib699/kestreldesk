@@ -4,9 +4,9 @@ project_dir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/../.." && pw
 wallpaper_dir="$project_dir/assets/wallpapers/ml4w"
 catalog="$project_dir/themes/wallpapers.tsv"
 collection="https://raw.githubusercontent.com/mylinuxforwork/wallpaper/9e9d463d80e6090e1a60cfdfbd17dcd82eddd779"
-state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/chadwm"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/KestrelDesk"
 state_file="$state_dir/theme"
-default_wallpaper="$project_dir/assets/wallpapers/chad.png"
+default_wallpaper="$project_dir/assets/wallpapers/kestreldesk.png"
 
 download_wallpaper() {
     local filename=$1 size=$2 target temporary
@@ -90,6 +90,6 @@ case ${1:-} in
             exit 1
         }
         ;;
-    "") exec "$project_dir/settings/chadwm-settings.py" --appearance ;;
+    "") exec "$project_dir/settings/kestreldesk-settings.py" --appearance ;;
     *) printf 'Usage: %s [--restore|--palette|--download|--apply PALETTE WALLPAPER]\n' "$0" >&2; exit 2 ;;
 esac

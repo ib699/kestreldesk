@@ -13,14 +13,16 @@ import tomllib
 
 from gi.repository import GdkPixbuf, GLib, GObject, Gtk, Pango
 
+from popups import CANCEL
+
 PROJECT = Path(__file__).resolve().parents[1]
 PALETTES = PROJECT / "themes/bar"
-DEFAULT_WALLPAPER = PROJECT / "assets/wallpapers/chad.png"
+DEFAULT_WALLPAPER = PROJECT / "assets/wallpapers/kestreldesk.png"
 GTK_THEME_ASSETS = PROJECT / "themes/gtk"
 WALLPAPERS = PROJECT / "assets/wallpapers/ml4w"
 SHIKAI_WALLPAPERS = Path("/usr/share/web-greeter/themes/shikai/assets/media/wallpapers")
 GREETER_CONFIG = Path("/etc/lightdm/web-greeter.toml")
-THEME_STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "chadwm/theme"
+THEME_STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "KestrelDesk/theme"
 THEME_DIRECTIVE = re.compile(
     r'/\*.*?\*/|//[^\n]*|(?P<directive>^[ \t]*@theme[ \t]+"(?P<theme>(?:\\.|[^"\\\n])*)"[ \t]*;?)',
     re.M | re.S,
@@ -205,69 +207,73 @@ def option_row(key, title, colors):
     return row
 
 
-class ThemePicker(Gtk.MenuButton):
+class ThemePicker(Gtk.Button):
     __gsignals__ = {"changed": (GObject.SignalFlags.RUN_LAST, None, ())}
 
-    def __init__(self, search_placeholder=None):
-        super().__init__(direction=Gtk.ArrowType.DOWN)
+    def __init__(self, heading, search_placeholder=None):
+        super().__init__()
         self.get_style_context().add_class("settings-button")
+        self.heading = heading
+        self.search_placeholder = search_placeholder
         self.options = {}
         self.selected = None
         self.caption = Gtk.Label(xalign=0, hexpand=True, ellipsize=Pango.EllipsizeMode.END)
         face = Gtk.Box(spacing=10)
         face.pack_start(self.caption, True, True, 0)
         face.pack_end(Gtk.Image.new_from_icon_name("pan-down-symbolic", Gtk.IconSize.MENU), False, False, 0)
-        if self.get_child() is not None:
-            self.remove(self.get_child())
         self.add(face)
+        self.connect("clicked", self.open_picker)
 
-        self.menu = Gtk.Popover.new(self)
-        self.menu.get_style_context().add_class("theme-picker-menu")
-        self.set_popover(self.menu)
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, border_width=8, width_request=270)
-        self.menu.add(content)
-        self.list = Gtk.ListBox(activate_on_single_click=True, selection_mode=Gtk.SelectionMode.NONE)
-        self.list.connect("row-activated", self.choose)
-        if search_placeholder:
-            search = Gtk.SearchEntry(placeholder_text=search_placeholder)
+    def open_picker(self, _button):
+        if not self.options:
+            return
+        popups = self.get_toplevel().get_child()
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, width_request=270)
+        content.get_style_context().add_class("theme-picker-menu")
+        rows = Gtk.ListBox(activate_on_single_click=True, selection_mode=Gtk.SelectionMode.NONE)
+        focus = None
+        for key, (title, colors) in self.options.items():
+            row = option_row(key, title, colors)
+            if key == self.selected:
+                row.get_style_context().add_class("chosen")
+                focus = row
+            rows.add(row)
+        if self.search_placeholder:
+            search = Gtk.SearchEntry(placeholder_text=self.search_placeholder)
             search.get_style_context().add_class("theme-picker-search")
-            search.connect("search-changed", lambda *_: self.list.invalidate_filter())
-            self.list.set_filter_func(lambda row: search.get_text().casefold().strip() in row.title.casefold())
-            self.menu.connect("show", lambda *_: search.grab_focus())
-            content.pack_start(search, False, False, 0)
-        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, max_content_height=332,
+            search.connect("search-changed", lambda *_: rows.invalidate_filter())
+            rows.set_filter_func(lambda row: search.get_text().casefold().strip() in row.title.casefold())
+            content.add(search)
+            focus = search
+
+        def choose(_list, row):
+            key = row.key
+            popups.respond(CANCEL)
+            self.set_active_id(key)
+
+        rows.connect("row-activated", choose)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, max_content_height=290,
                                     propagate_natural_height=True)
-        scroll.add(self.list)
+        scroll.add(rows)
         content.pack_start(scroll, True, True, 0)
-        content.show_all()
+        popups.present_card(self.heading, "", [(CANCEL, "Cancel", None)], lambda _: None,
+                            content=content, focus=focus or rows.get_row_at_index(0))
 
     def append(self, key, title, colors=()):
-        row = option_row(key, title, colors)
-        self.options[key] = row
-        self.list.add(row)
-        row.show_all()
-
-    def choose(self, _list, row):
-        self.set_active_id(row.key)
-        self.menu.popdown()
+        self.options[key] = (title, colors)
 
     def set_active_id(self, key):
-        row = self.options.get(key)
-        if row is None or key == self.selected:
+        option = self.options.get(key)
+        if option is None or key == self.selected:
             return
-        if self.selected in self.options:
-            self.options[self.selected].get_style_context().remove_class("chosen")
         self.selected = key
-        self.caption.set_text(row.title)
-        row.get_style_context().add_class("chosen")
+        self.caption.set_text(option[0])
         self.emit("changed")
 
     def get_active_id(self):
         return self.selected
 
     def clear(self):
-        for row in self.list.get_children():
-            row.destroy()
         self.options.clear()
         self.selected = None
         self.caption.set_text("")
@@ -362,7 +368,7 @@ class Appearance(Gtk.Box):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         controls = Gtk.Box(spacing=10)
         controls.pack_start(Gtk.Label(label="Desktop palette"), False, False, 0)
-        self.palettes = ThemePicker()
+        self.palettes = ThemePicker("Desktop palette")
         self.palettes.connect("changed", self.palette_selected)
         controls.pack_start(self.palettes, False, False, 0)
         self.match = Gtk.CheckButton(label="Matching wallpapers only")
@@ -402,25 +408,23 @@ class Appearance(Gtk.Box):
         self.desktop_status = self.label()
         footer = Gtk.Box(spacing=10)
         self.apply_desktop = self.button("Apply Changes", self.apply_desktop_changes, primary=True)
-        self.apply_only = Gtk.MenuButton(label="Apply Only", no_show_all=True)
-        self.apply_only.get_style_context().add_class("settings-button")
-        popover = Gtk.Popover.new(self.apply_only)
-        popover.get_style_context().add_class("theme-picker-menu")
-        actions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, border_width=8, spacing=6)
-        for label, selection in (("Wallpaper", {"wallpaper": True}), ("Palette", {"palette": True})):
-            def choose(_button, selection=selection):
-                popover.popdown()
-                self.save_desktop(**selection)
-
-            actions.add(self.button(label, choose))
-        popover.add(actions)
-        actions.show_all()
-        self.apply_only.set_popover(popover)
+        self.apply_only = self.button("Apply Only", self.choose_desktop_change)
+        self.apply_only.set_no_show_all(True)
         footer.pack_start(self.desktop_status, True, True, 0)
         footer.pack_end(self.apply_desktop, False, False, 0)
         footer.pack_end(self.apply_only, False, False, 0)
         page.pack_start(footer, False, False, 0)
         return page
+
+    def choose_desktop_change(self, _button):
+        choice = self.app.popups.run_card(
+            "Apply only one change", "",
+            [(CANCEL, "Cancel", None), (1, "Palette", None), (2, "Wallpaper", None)],
+        )
+        if choice == 1:
+            self.save_desktop(palette=True)
+        elif choice == 2:
+            self.save_desktop(wallpaper=True)
 
     def rofi_page(self):
         self.rofi = ThemeList("Search launcher themes")
@@ -552,7 +556,7 @@ class Appearance(Gtk.Box):
         thumbnails = []
         collection = list(wallpaper_catalog())
         self.download.set_visible(any(not path.is_file() for _, path, _ in collection))
-        entries = [("", DEFAULT_WALLPAPER, "Original ChadWM"), *shikai_wallpapers(), *collection]
+        entries = [("", DEFAULT_WALLPAPER, "KestrelDesk Default"), *shikai_wallpapers(), *collection]
         known = {path for _, path, _ in entries}
         if self.wallpaper not in known:
             entries.append(("", self.wallpaper, self.wallpaper.stem))

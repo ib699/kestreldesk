@@ -1,11 +1,9 @@
-"""Display and USB pages backed by ChadWM's session scripts."""
+"""Display and USB pages backed by KestrelDesk session scripts."""
 
 import json
-import math
 from pathlib import Path
 import shutil
 import sys
-import time
 
 from gi.repository import Gio, GLib, Gtk
 
@@ -82,8 +80,9 @@ class HardwarePage(Gtk.Box):
 
 
 class DisplayPage(HardwarePage):
-    def __init__(self):
+    def __init__(self, confirm_display):
         super().__init__("Displays")
+        self.confirm_display = confirm_display
         self.script = SCRIPTS / "hardware/displays.sh"
         self.monitors = {}
         self.primary_output = None
@@ -100,7 +99,7 @@ class DisplayPage(HardwarePage):
 
         layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, border_width=14)
         grid = Gtk.Grid(column_spacing=16, row_spacing=10)
-        self.layout = ThemePicker()
+        self.layout = ThemePicker("Display layout")
         for key, label in (
             ("extend", "Extend displays"), ("mirror", "Mirror displays"),
             ("primary-only", "Primary display only"), ("external-only", "External display only"),
@@ -108,11 +107,11 @@ class DisplayPage(HardwarePage):
         ):
             self.layout.append(key, label)
         self.monitor = None
-        self.resolution = ThemePicker()
-        self.side = ThemePicker()
+        self.resolution = ThemePicker("Resolution")
+        self.side = ThemePicker("External display position")
         self.side.append("right", "To the right of the primary display")
         self.side.append("left", "To the left of the primary display")
-        self.zoom = ThemePicker()
+        self.zoom = ThemePicker("Desktop zoom")
         self.zoom.append("0", "Automatic")
         for value in (50, 67, 75, 80, 90, 100, 110, 125, 133, 150, 175, 200):
             self.zoom.append(str(value), f"{value}%")
@@ -265,46 +264,12 @@ class DisplayPage(HardwarePage):
     def preview_ready(self, stream, result):
         try:
             line, _ = stream.read_line_finish_utf8(result)
-            if line:
-                self.confirm_display(json.loads(line)["deadline"])
+            if line and isinstance(self.get_toplevel(), Gtk.Window):
+                self.confirm_display(json.loads(line)["deadline"], self.finish_preview)
                 return
         except (GLib.Error, ValueError, KeyError) as error:
             self.status.set_text(str(error))
         self.finish_preview(False)
-
-    def confirm_display(self, deadline):
-        dialog = Gtk.MessageDialog(
-            transient_for=self.get_toplevel(), destroy_with_parent=True, modal=True,
-            text="Keep these display settings?", message_type=Gtk.MessageType.QUESTION,
-        )
-        dialog.get_style_context().add_class("chadwm-settings")
-        dialog.add_button("Revert", Gtk.ResponseType.CANCEL)
-        keep = dialog.add_button("Keep Changes", Gtk.ResponseType.ACCEPT)
-        keep.get_style_context().add_class("suggested-action")
-        dialog.set_default_response(Gtk.ResponseType.CANCEL)
-        timer = None
-
-        def finish(_dialog, response):
-            dialog.destroy()
-            self.finish_preview(response == Gtk.ResponseType.ACCEPT and time.monotonic() < deadline)
-
-        def tick():
-            remaining = math.ceil(deadline - time.monotonic())
-            if remaining <= 0:
-                dialog.response(Gtk.ResponseType.CANCEL)
-                return GLib.SOURCE_REMOVE
-            dialog.format_secondary_text(f"Reverting in {remaining} second{'s' if remaining != 1 else ''}.")
-            return GLib.SOURCE_CONTINUE
-
-        def stop_timer(*_):
-            if timer and GLib.MainContext.default().find_source_by_id(timer):
-                GLib.source_remove(timer)
-
-        dialog.connect("response", finish)
-        dialog.connect("destroy", stop_timer)
-        dialog.show_all()
-        timer = GLib.timeout_add(200, tick)
-        tick()
 
     def finish_preview(self, keep):
         process = self.process
@@ -318,13 +283,22 @@ class DisplayPage(HardwarePage):
         def completed(child, result):
             self.process = None
             child.wait_finish(result)
+            if not isinstance(self.get_toplevel(), Gtk.Window):
+                return
             if child.get_successful():
-                self.refresh()
+                def refreshed(output):
+                    self.display_status(output)
+                    if self.get_mapped():
+                        self.apply.grab_focus()
+
+                self.request([self.script, "--status"], refreshed)
             else:
                 error = Gio.DataInputStream.new(child.get_stderr_pipe())
                 message, _ = error.read_line_utf8(None)
                 self.status.set_text(message or "The display changes could not be applied.")
                 self.apply.set_sensitive(True)
+                if self.get_mapped():
+                    self.apply.grab_focus()
 
         process.wait_async(None, completed)
 
@@ -340,7 +314,7 @@ class UsbPage(HardwarePage):
         self.destination = caption()
         content.add(self.destination)
         row = Gtk.Box(spacing=8)
-        self.devices = ThemePicker()
+        self.devices = ThemePicker("USB drive")
         self.devices.set_hexpand(True)
         self.drives = {}
         self.location_busy = False

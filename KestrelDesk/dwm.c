@@ -2555,7 +2555,7 @@ static void updatebarcolors(void) {
   XFree(prop.value);
   if (!resources)
     return;
-  if (!XrmGetResource(resources, "chadwm.barPalette", "Chadwm.BarPalette", &type, &value) ||
+  if (!XrmGetResource(resources, "kestreldesk.barPalette", "KestrelDesk.BarPalette", &type, &value) ||
       sscanf(value.addr, "%7s %7s %7s %7s %7s %7s %7s %1s",
              palette[0], palette[1], palette[2], palette[3],
              palette[4], palette[5], palette[6], extra) != Count) {

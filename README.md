@@ -60,13 +60,13 @@ For Quick Settings, install [`eww` from the AUR](https://aur.archlinux.org/packa
 
 ### Build KestrelDesk and link Quick Settings
 
-The default checkout is `~/.config/KestrelDesk`. Install the window manager as `chadwm` in `~/.local/bin`. If your checkout is already there, start at `make`.
+The default checkout is `~/.config/KestrelDesk`. Install the window manager as `kestreldesk` in `~/.local/bin`. If your checkout is already there, start at `make`.
 
 ```sh
 mkdir -p "$HOME/.config"
 git clone https://github.com/ib699/KestrelDesk.git "$HOME/.config/KestrelDesk"
-make -C "$HOME/.config/KestrelDesk/chadwm"
-make -C "$HOME/.config/KestrelDesk/chadwm" PREFIX="$HOME/.local" install
+make -C "$HOME/.config/KestrelDesk/KestrelDesk"
+make -C "$HOME/.config/KestrelDesk/KestrelDesk" PREFIX="$HOME/.local" install
 ```
 
 Link Eww so edits in the repo take effect when you reload it. If you have an existing Eww config, move it to a backup path first. Skip the link command if it already points to this checkout.
@@ -88,7 +88,7 @@ startx "$HOME/.config/KestrelDesk/scripts/session/run.sh"
 <details>
 <summary>Start from a graphical login screen</summary>
 
-Create `/usr/share/xsessions/chadwm.desktop` with the following content. Replace `/home/YOUR_USER` with your absolute home directory, then select **KestrelDesk** at login.
+Create `/usr/share/xsessions/kestreldesk.desktop` with the following content. Replace `/home/YOUR_USER` with your absolute home directory, then select **KestrelDesk** at login.
 
 ```ini
 [Desktop Entry]
@@ -142,7 +142,7 @@ Click **us** or **ir** between the battery percentage and Bluetooth to switch ke
 
 ### Edit shortcuts in KestrelDesk Settings
 
-Press **Alt+Shift+S** or run `~/.config/KestrelDesk/settings/chadwm-settings.py`. Select **Keyboard** in the sidebar to see the bindings from `chadwm/config.def.h`. Click a category to expand it or search to open matching categories automatically.
+Press **Alt+Shift+S** or run `~/.config/KestrelDesk/settings/kestreldesk-settings.py`. Select **Keyboard** in the sidebar to see the bindings from `KestrelDesk/config.def.h`. Click a category to expand it or search to open matching categories automatically.
 
 Click **Edit** beside a shortcut to change it individually. To edit several shortcuts, check their boxes and click **Edit Selected**. Record a shortcut for each action or use **Skip** to move on. **Stop** ends the sequence and keeps the edits you already made.
 
@@ -178,8 +178,8 @@ To automount removable media at login, install [UDiskie](https://archlinux.org/p
 
 ```sh
 sudo pacman -S udiskie
-mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/chadwm"
-touch "${XDG_STATE_HOME:-$HOME/.local/state}/chadwm/usb-automount"
+mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/kestreldesk"
+touch "${XDG_STATE_HOME:-$HOME/.local/state}/KestrelDesk/usb-automount"
 ```
 
 Sign out and back in to start UDiskie. It mounts media as your desktop user. The manual controls also work with USB drives mounted automatically.
@@ -218,7 +218,7 @@ If upgrading an existing installation, [rebuild KestrelDesk](#customize) and sta
 
 | Folder | Contents |
 | --- | --- |
-| [`chadwm/`](chadwm/) | Native window manager, layout code, and [keybindings](chadwm/config.def.h). |
+| [`KestrelDesk/`](KestrelDesk/) | Native window manager, layout code, and [keybindings](KestrelDesk/config.def.h). |
 | [`settings/`](settings/) | GTK settings app, shortcut editor, Appearance, and hardware pages. |
 | [`config/`](config/) | Eww Quick Settings, Rofi launcher configuration, and X11 configuration examples. |
 | [`scripts/session/`](scripts/session/) | Session startup, status bar, Quick Settings actions, and the keyboard layout toggle. |
@@ -232,7 +232,7 @@ The session entry point is [`scripts/session/run.sh`](scripts/session/run.sh). I
 
 ## Customize
 
-- Edit [`chadwm/config.def.h`](chadwm/config.def.h) for native keybindings, layouts, and window colors. Edit [`themes/bar/`](themes/bar/) for switchable bar palettes.
+- Edit [`KestrelDesk/config.def.h`](KestrelDesk/config.def.h) for native keybindings, layouts, and window colors. Edit [`themes/bar/`](themes/bar/) for switchable bar palettes.
 - Edit [`config/eww/eww.yuck`](config/eww/eww.yuck) and [`config/eww/eww.scss`](config/eww/eww.scss) for Quick Settings. Run `eww reload` to apply changes.
 - Try the bundled Rofi configuration with `rofi -config "$HOME/.config/KestrelDesk/config/rofi/config.rasi" -show drun`.
 - Automatic display settings keep the laptop primary in extended mode. The `DP-2` preset uses 1080p and 80% desktop zoom.
@@ -243,7 +243,7 @@ The session entry point is [`scripts/session/run.sh`](scripts/session/run.sh). I
 Save any local changes to the generated `config.h` before copying over it.
 
 ```sh
-cd "$HOME/.config/KestrelDesk/chadwm"
+cd "$HOME/.config/KestrelDesk/KestrelDesk"
 cp config.def.h config.h
 make
 make PREFIX="$HOME/.local" install
@@ -255,6 +255,6 @@ Start a new KestrelDesk session to load the rebuilt binary.
 
 ## Troubleshooting
 
-- **KestrelDesk doesn't start.** Check `~/.local/bin/chadwm` first. The session launcher also checks `PATH` for a system-wide install.
+- **KestrelDesk doesn't start.** Check `~/.local/bin/kestreldesk` first. The session launcher also checks `PATH` for a system-wide install.
 - **Quick Settings doesn't open.** Check that `eww list-windows` shows `quick-settings`. To test the launcher, run `~/.config/KestrelDesk/scripts/session/panel-menu.sh quick-settings` from the X11 session. Check `eww logs` for errors.
 - **Wi-Fi or Bluetooth is missing.** Check that the corresponding service is active and the adapter is available. The feature table above lists the packages for each control.

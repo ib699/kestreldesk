@@ -122,7 +122,7 @@ case "$1" in
   network-settings) exec nm-connection-editor ;;
   settings)
     "$0" close-quick-settings
-    exec "$project_dir/settings/chadwm-settings.py" --connections ;;
+    exec "$project_dir/settings/kestreldesk-settings.py" --connections ;;
   mute-state)
     if [ "$(LC_ALL=C pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null)" = "Mute: yes" ]; then
       printf 'true\n'

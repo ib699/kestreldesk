@@ -1,14 +1,16 @@
 """NetworkManager and BlueZ controls for the Connections page."""
 
 import json
+import re
 
 from gi.repository import Gio, GLib, Gtk, Pango
 
 from hardware_settings import PROJECT, button, caption, card, title
+from popups import ACCEPT, CANCEL
 
 
 class ConnectionPage(Gtk.Box):
-    def __init__(self, launch_manager):
+    def __init__(self, launch_manager, popups):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, border_width=22, spacing=14)
         self.pack_start(title("Connections"), False, False, 0)
         self.sections = Gtk.Stack()
@@ -19,7 +21,7 @@ class ConnectionPage(Gtk.Box):
             ("bluetooth", "Bluetooth", "bluetooth-symbolic", "blueman-manager", "blueman"),
         ):
             advanced = "Network Settings" if key == "wifi" else "Bluetooth Settings"
-            page = RadioSection(key, name, icon, advanced,
+            page = RadioSection(key, name, icon, advanced, popups,
                                 lambda widget, program=manager, dependency=package:
                                 launch_manager(widget, program, dependency))
             self.sections.add_titled(page, key, name)
@@ -28,9 +30,10 @@ class ConnectionPage(Gtk.Box):
 
 
 class RadioSection(Gtk.Box):
-    def __init__(self, kind, name, icon, advanced, open_advanced):
+    def __init__(self, kind, name, icon, advanced, popups, open_advanced):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.kind = kind
+        self.popups = popups
         self.script = PROJECT / "config/eww/scripts" / kind
         self.icon = icon
         self.state = ""
@@ -102,6 +105,9 @@ class RadioSection(Gtk.Box):
             return
         self.notice.set_text(message)
         flags = Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE
+        password_channel = self.kind == "wifi" and action == "connect"
+        if password_channel:
+            flags |= Gio.SubprocessFlags.STDIN_PIPE
         try:
             self.process = Gio.Subprocess.new([str(self.script), "--settings", action, *arguments], flags)
         except GLib.Error as error:
@@ -123,6 +129,8 @@ class RadioSection(Gtk.Box):
                         self.notice.set_text(message)
                     else:
                         self.fetch(message)
+                        if password_channel and self.get_mapped() and not self.popups.active:
+                            self.popups.message("Could not connect to Wi-Fi", message)
                 elif action == "status":
                     self.populate(json.loads(output))
                 else:
@@ -131,7 +139,60 @@ class RadioSection(Gtk.Box):
                 self.notice.set_text(str(error))
             self.update_actions()
 
-        self.process.communicate_utf8_async(None, None, complete)
+        if password_channel:
+            stream = Gio.DataInputStream.new(self.process.get_stdout_pipe())
+
+            def request_password(stream, result):
+                reply = None
+                try:
+                    line, _ = stream.read_line_finish_utf8(result)
+                    if line and self.get_mapped():
+                        request = json.loads(line)
+                        reply = self.wifi_password(request["network"], request["security"])
+                except (GLib.Error, ValueError, KeyError) as error:
+                    self.notice.set_text(str(error))
+                self.process.communicate_utf8_async(json.dumps(reply) + "\n", None, complete)
+
+            stream.read_line_async(GLib.PRIORITY_DEFAULT, None, request_password)
+        else:
+            self.process.communicate_utf8_async(None, None, complete)
+
+    def wifi_password(self, network, security):
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        entry = Gtk.Entry(placeholder_text="Wi-Fi password", visibility=False)
+        entry.get_style_context().add_class("settings-search")
+        content.add(entry)
+        show = Gtk.CheckButton(label="Show password")
+        show.connect("toggled", lambda widget: entry.set_visibility(widget.get_active()))
+        content.add(show)
+
+        def ready(buttons):
+            connect = buttons[ACCEPT]
+
+            def validate(widget):
+                value = widget.get_text()
+                valid = bool(value)
+                if security == "wpa-psk":
+                    valid = 8 <= len(value.encode("utf-8")) <= 63 or bool(re.fullmatch(r"[0-9a-fA-F]{64}", value))
+                connect.set_sensitive(valid)
+
+            entry.connect("changed", validate)
+            entry.connect("activate", lambda _: self.popups.respond(ACCEPT) if connect.get_sensitive() else None)
+            validate(entry)
+
+        password = None
+
+        def remember(widget):
+            nonlocal password
+            password = widget.get_text()
+
+        entry.connect("changed", remember)
+        choice = self.popups.run_card(
+            "Connect to Wi-Fi", network,
+            [(CANCEL, "Cancel", None), (ACCEPT, "Connect", "suggested-action")],
+            content=content, focus=entry, ready=ready,
+        )
+        return password if choice == ACCEPT else None
 
     def row_key(self, entry):
         return (entry.get("wired", False), entry.get("profile") or entry["id"])
@@ -235,24 +296,12 @@ class RadioSection(Gtk.Box):
         entry = self.entry
         wireless = self.kind == "wifi"
         verb = "Forget Network" if wireless else "Unpair"
-        dialog = Gtk.MessageDialog(
-            transient_for=self.get_toplevel(), destroy_with_parent=True, modal=True,
-            message_type=Gtk.MessageType.QUESTION,
-            text=f'{"Forget" if wireless else "Unpair"} {entry["name"]}?',
-        )
-        dialog.get_style_context().add_class("chadwm-settings")
         if wireless:
             detail = ("This will disconnect the network and remove its saved profile." if entry["connected"] else
                       "The saved Wi-Fi profile will be removed.")
         else:
             detail = "You’ll need to pair the device again to reconnect."
-        dialog.format_secondary_text(detail)
-        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
-        confirm = dialog.add_button(verb, Gtk.ResponseType.ACCEPT)
-        confirm.get_style_context().add_class("destructive-action")
-        dialog.set_default_response(Gtk.ResponseType.CANCEL)
-        response = dialog.run()
-        dialog.destroy()
-        if response == Gtk.ResponseType.ACCEPT:
+        heading = f'{"Forget" if wireless else "Unpair"} {entry["name"]}?'
+        if self.popups.message(heading, detail, verb, "Cancel", destructive=True) == ACCEPT:
             identifier = entry["profile"] if wireless else entry["id"]
             self.run("forget", "Forgetting network…" if wireless else "Unpairing…", identifier)
