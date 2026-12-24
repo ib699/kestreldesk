@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Edit ChadWM shortcuts and open the desktop's connection managers."""
+"""Edit KestrelDesk shortcuts and open the desktop's connection managers."""
 
 from contextlib import ExitStack
 import fcntl
@@ -22,7 +22,8 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 sys.dont_write_bytecode = True
 from keybindings import KeyConfig, Shortcut
 from theme_settings import Appearance, palette_colors, saved_desktop
-from hardware_settings import ConnectionPage, DisplayPage, UsbPage
+from connection_settings import ConnectionPage
+from hardware_settings import DisplayPage, PointerPage, UsbPage
 
 
 SETTINGS = Path(__file__).resolve().parent
@@ -65,7 +66,7 @@ ACTIONS = {
     "focusmon": ("Focus the next monitor", "Focus the previous monitor"),
     "tagmon": ("Move the window to the next monitor", "Move the window to the previous monitor"),
     "setborderpx": ("Thicken window borders", "Thin window borders"),
-    "killclient": "Close the focused window", "restart": "Restart ChadWM",
+    "killclient": "Close the focused window", "restart": "Restart KestrelDesk",
     "restorewin": "Restore a hidden window",
 }
 LAUNCHERS = {
@@ -73,10 +74,10 @@ LAUNCHERS = {
     "light_down": "Lower the brightness", "light_up": "Raise the brightness",
     "screenshotcmd": "Take a screenshot", "rofi -show drun": "Open the app launcher",
     "usb-media.py": "Mount a USB drive", "alacritty": "Open the terminal",
-    "theme-menu.sh": "Open the theme switcher", "chadwm-settings.py": "Open ChadWM Settings",
+    "theme-menu.sh": "Open the theme switcher", "chadwm-settings.py": "Open KestrelDesk Settings",
     "displays.sh": "Refresh the display layout", "langcmd": "Switch the keyboard language",
     "chromium": "Open Chromium", "lockcmd": "Lock and hibernate",
-    "killall bar.sh chadwm": "End the ChadWM session", "thunar": "Open the file manager",
+    "killall bar.sh chadwm": "End the KestrelDesk session", "thunar": "Open the file manager",
 }
 SHORTCUT_CATEGORIES = {
     "Apps & tools": "",
@@ -200,10 +201,10 @@ def atomic_write(path, contents):
 def install_binary(binary, destination):
     install = ["install", "-m755", "--", str(binary), str(destination)]
     if not os.access(destination.parent, os.W_OK):
-        install = ["alacritty", "-T", "Install ChadWM", "-e", "sudo", *install]
+        install = ["alacritty", "-T", "Install KestrelDesk", "-e", "sudo", *install]
     result = subprocess.run(install, capture_output=True, text=True)
     if result.returncode or not destination.is_file() or binary.read_bytes() != destination.read_bytes():
-        raise ValueError(result.stderr.strip() or "ChadWM could not be installed. Check the authorization in the terminal.")
+        raise ValueError(result.stderr.strip() or "KestrelDesk could not be installed. Check the authorization in the terminal.")
 
 
 def rebuild(source, original, updated, install=install_binary):
@@ -221,11 +222,11 @@ def rebuild(source, original, updated, install=install_binary):
         (staging / header.name).write_text(updated)
         result = subprocess.run(["make", "-C", str(staging), "all"], capture_output=True, text=True)
         if result.returncode:
-            raise ValueError("ChadWM could not build.\n\n" + (result.stderr or result.stdout).strip())
+            raise ValueError("KestrelDesk could not build.\n\n" + (result.stderr or result.stdout).strip())
 
-        executable = shutil.which("chadwm")
+        executable = shutil.which(str(Path.home() / ".local/bin/chadwm")) or shutil.which("chadwm")
         if not executable:
-            raise ValueError("ChadWM is missing from PATH. Install it once from the project before rebinding.")
+            raise ValueError("KestrelDesk is missing from PATH. Install it once from the project before rebinding.")
         if header.read_text() != original:
             raise ValueError("config.def.h changed during the build. Reopen Settings to load it.")
         old_generated = generated.read_text() if generated.is_file() else None
@@ -283,7 +284,7 @@ class Settings(Gtk.Application):
             return
 
         Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
-        self.window = Gtk.ApplicationWindow(application=self, title="ChadWM Settings")
+        self.window = Gtk.ApplicationWindow(application=self, title="KestrelDesk Settings")
         self.window.set_default_size(960, 620)
         self.window.set_type_hint(Gdk.WindowTypeHint.DIALOG)
         self.window.get_style_context().add_class("chadwm-settings")
@@ -294,7 +295,7 @@ class Settings(Gtk.Application):
         self.window.connect("delete-event", self.on_close)
         self.window.connect("destroy", self.on_destroy)
 
-        header = Gtk.HeaderBar(title="ChadWM Settings", show_close_button=True)
+        header = Gtk.HeaderBar(title="KestrelDesk Settings", show_close_button=True)
         header.get_style_context().add_class("settings-header")
         self.window.set_titlebar(header)
         stack = self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=100)
@@ -302,6 +303,7 @@ class Settings(Gtk.Application):
         stack.add_titled(Appearance(self, atomic_write), "appearance", "Appearance")
         stack.add_titled(DisplayPage(), "displays", "Displays")
         stack.add_titled(UsbPage(), "usb", "USB drives")
+        stack.add_titled(PointerPage(), "pointer", "Mouse & Touchpad")
         stack.add_titled(self.keyboard_page(), "keyboard", "Keyboard")
         body = Gtk.Box()
         body.pack_start(self.sidebar(stack), False, False, 0)
@@ -329,6 +331,7 @@ class Settings(Gtk.Application):
             ("appearance", "Appearance", "preferences-desktop-wallpaper-symbolic"),
             ("displays", "Displays", "video-display-symbolic"),
             ("usb", "USB drives", "drive-removable-media-symbolic"),
+            ("pointer", "Mouse & Touchpad", "input-mouse-symbolic"),
             ("keyboard", "Keyboard", "input-keyboard-symbolic"),
         ):
             row = Gtk.ListBoxRow()
@@ -582,7 +585,7 @@ class Settings(Gtk.Application):
         self.spinner.set_visible(self.busy)
         self.spinner.set_property("active", self.busy)
         if self.busy:
-            text = "Building and installing ChadWM…"
+            text = "Building and installing KestrelDesk…"
         elif selected or self.changes:
             count = len(self.changes)
             unsaved = "1 unsaved change" if count == 1 else f"{count} unsaved changes"
@@ -727,7 +730,7 @@ class Settings(Gtk.Application):
         self.load_config(updated)
         if self.message(
             "Restart your computer?",
-            "ChadWM rebuilt and installed successfully. Save your work before restarting to load the new shortcuts.",
+            "KestrelDesk rebuilt and installed successfully. Save your work before restarting to load the new shortcuts.",
             "Reboot", "Later",
         ) == Gtk.ResponseType.ACCEPT:
             try:

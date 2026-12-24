@@ -410,6 +410,8 @@ static Window root, wmcheckwin, quicksettingswin;
 static int hiddenWinStackTop = -1;
 static Client* hiddenWinStack[hiddenWinStackMax];
 
+#define KESTRELDESK_DIR "${KESTRELDESK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/KestrelDesk}"
+
 /* configuration, allows nested code to access above variables */
 #include "config.h"
 
@@ -2841,7 +2843,7 @@ void restack(Monitor *m) {
 void run(void) {
   XEvent ev;
   static const char *displays[] = {
-    "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/hardware/displays.sh\" --hotplug", NULL
+    "/bin/sh", "-c", "exec \"" KESTRELDESK_DIR "/scripts/hardware/displays.sh\" --hotplug", NULL
   };
   /* main event loop */
   XSync(dpy, False);
@@ -3367,7 +3369,7 @@ void togglebar(const Arg *arg) {
 
 void closequicksettings(void) {
   static const char *command[] = {
-    "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/session/panel-menu.sh\" close-quick-settings", NULL
+    "/bin/sh", "-c", "exec \"" KESTRELDESK_DIR "/scripts/session/panel-menu.sh\" close-quick-settings", NULL
   };
   spawn(&(Arg){.v = command});
 }
@@ -3375,7 +3377,7 @@ void closequicksettings(void) {
 void togglequicksettings(const Arg *arg) {
   char monitor[16];
   const char *command[] = {
-    "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/session/panel-menu.sh\" quick-settings \"$1\"",
+    "/bin/sh", "-c", "exec \"" KESTRELDESK_DIR "/scripts/session/panel-menu.sh\" quick-settings \"$1\"",
     "quick-settings", monitor, NULL
   };
 

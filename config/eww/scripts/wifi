@@ -6,6 +6,7 @@ import fcntl
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import time
 
@@ -67,7 +68,12 @@ def security_kind(ap):
     return "open"
 
 
-def network_list(client):
+def matching_profile(device, ap):
+    return next((profile for profile in device.get_available_connections() or ()
+                 if ap.connection_valid(profile)), None)
+
+
+def network_list(client, details=False):
     networks = {}
     if not client.wireless_get_enabled():
         return []
@@ -89,6 +95,19 @@ def network_list(client):
                 "connected": connected,
                 "secured": kind not in ("open", "owe"),
             }
+            if details:
+                active_connection = device.get_active_connection() if connected else None
+                profile = active_connection.get_connection() if active_connection else matching_profile(device, ap)
+                frequency = ap.get_frequency()
+                entry.update(profile=profile.get_uuid() if profile else "",
+                             details={
+                                 "Security": {"open": "Open", "owe": "Enhanced Open", "sae": "WPA3 Personal",
+                                              "wpa-psk": "WPA Personal", "managed": "Enterprise or legacy"}[kind],
+                                 "Signal": f"{signal}%",
+                                 "Frequency": f"{frequency} MHz" if frequency else "",
+                                 "Access point": ap.get_bssid(),
+                                 **(ip_details(device) if connected else {}),
+                             })
             key = (ssid, kind)
             previous = networks.get(key)
             if previous is None or (connected, signal) > (previous["connected"], previous["signal"]):
@@ -96,6 +115,45 @@ def network_list(client):
     return sorted(networks.values(), key=lambda row: (
         not row["connected"], -row["signal"], row["name"].casefold()
     ))
+
+
+def ip_details(device):
+    details = {"Interface": device.get_iface()}
+    nameservers = []
+    for version, config in ((4, device.get_ip4_config()), (6, device.get_ip6_config())):
+        if config is None:
+            continue
+        details[f"IPv{version}"] = ", ".join(f"{address.get_address()}/{address.get_prefix()}"
+                                             for address in config.get_addresses())
+        details[f"IPv{version} gateway"] = config.get_gateway()
+        nameservers.extend(config.get_nameservers() or [])
+    details["DNS servers"] = ", ".join(dict.fromkeys(nameservers))
+    return details
+
+
+def settings_snapshot(client):
+    networks = network_list(client, details=True)
+    represented = {row["profile"] for row in networks}
+    for profile in client.get_connections():
+        wireless = profile.get_setting_wireless()
+        if wireless is None or profile.get_uuid() in represented:
+            continue
+        ssid = wireless.get_ssid()
+        name = display_name(bytes(ssid.get_data())) if ssid else profile.get_id()
+        networks.append({"id": "", "profile": profile.get_uuid(), "name": name,
+                         "connected": False, "details": {"Saved profile": profile.get_id()}})
+    wired = [
+        {"id": device.get_path().removeprefix(DEVICE_PATH),
+         "name": device.get_active_connection().get_id() or device.get_iface(),
+         "connected": True, "wired": True, "details": ip_details(device)}
+        for device in client.get_devices()
+        if isinstance(device, NM.DeviceEthernet) and device.get_managed()
+        and device.get_state() == NM.DeviceState.ACTIVATED and device.get_active_connection()
+    ]
+    state = ("Unavailable" if not wifi_devices(client) else
+             "Blocked" if not client.wireless_hardware_get_enabled() else
+             "On" if client.wireless_get_enabled() else "Off")
+    return {"state": state, "devices": wired + networks}
 
 
 def wait_for(obj, signal, done, seconds):
@@ -254,8 +312,7 @@ def connect_to(client, identifier):
     name = display_name(ssid_bytes(ap))
     kind = security_kind(ap)
     personal = kind in ("wpa-psk", "sae")
-    saved = ap.filter_connections(device.get_available_connections() or [])
-    previous = saved[0] if saved else None
+    previous = matching_profile(device, ap)
     if previous:
         try:
             active = async_result(
@@ -338,7 +395,7 @@ def publish_networks(client, **values):
                  qs_wifi_networks=json.dumps(network_list(client), ensure_ascii=False), **values)
 
 
-def refresh_networks(client, warm):
+def refresh_networks(client, warm, settings=False):
     if not client.wireless_get_enabled():
         update_panel(qs_wifi_scanning="false", qs_wifi_networks="[]")
         return 0
@@ -348,6 +405,8 @@ def refresh_networks(client, warm):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
+            if settings:
+                raise WifiError("A Wi-Fi scan is already running. Try refreshing again shortly.")
             return 0
         lock.seek(0)
         previous = lock.read().strip()
@@ -362,6 +421,8 @@ def refresh_networks(client, warm):
         try:
             scan(client)
         except (WifiError, GLib.Error):
+            if settings:
+                raise WifiError("Could not refresh right now. Showing the last scan.") from None
             if not warm:
                 update_panel(qs_wifi_notice="Could not refresh right now. Showing the last scan.")
             return 1
@@ -381,11 +442,40 @@ def disconnect_from(client, identifier):
     raise WifiError("The Wi-Fi adapter is no longer available.")
 
 
+def change_settings(client, action, identifier):
+    if action == "disconnect":
+        device, ap = find_access_point(client, identifier)
+        current = device.get_active_access_point()
+        if current and current.get_path() == ap.get_path():
+            disconnect_from(client, device.get_path().removeprefix(DEVICE_PATH))
+    elif action == "disconnect-wired":
+        for device in client.get_devices():
+            if isinstance(device, NM.DeviceEthernet) and device.get_managed() and device.get_active_connection():
+                if device.get_path() == DEVICE_PATH + identifier:
+                    async_result(device.disconnect_async, device.disconnect_finish)
+                    return
+        raise WifiError("That wired connection is no longer active.")
+    elif action == "forget":
+        profile = client.get_connection_by_uuid(identifier)
+        if not profile or not profile.get_setting_wireless():
+            raise WifiError("That saved Wi-Fi profile is no longer available.")
+        async_result(profile.delete_async, profile.delete_finish)
+    elif action == "toggle-power":
+        power = "off" if client.wireless_get_enabled() else "on"
+        result = subprocess.run(["nmcli", "radio", "wifi", power], capture_output=True, text=True)
+        if result.returncode:
+            raise WifiError(result.stderr.strip() or "Could not change Wi-Fi power.")
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("list", "ssid", "toggle-list", "warm", "scan", "connect", "disconnect"))
+    parser.add_argument("--settings", action="store_true")
+    parser.add_argument("action", choices=("list", "ssid", "toggle-list", "warm", "scan", "connect", "disconnect",
+                                           "disconnect-wired", "status", "forget", "toggle-power"))
     parser.add_argument("identifier", nargs="?", default="")
     args = parser.parse_args()
+    if not args.settings and args.action in ("disconnect-wired", "status", "forget", "toggle-power"):
+        parser.error("That action requires --settings.")
     if args.action == "toggle-list":
         if not toggle_section("wifi"):
             return 0
@@ -395,6 +485,12 @@ def main():
     except GLib.Error:
         client = None
     if client is None or not client.get_nm_running():
+        if args.settings:
+            if args.action == "status":
+                print(json.dumps({"state": "Unavailable", "devices": [], "notice": "NetworkManager is unavailable."}))
+                return 0
+            print("NetworkManager is unavailable.", file=sys.stderr)
+            return 1
         if args.action == "list":
             print("[]")
         elif args.action == "ssid":
@@ -408,6 +504,15 @@ def main():
     if args.action == "ssid":
         print(connected_ssid(client))
         return 0
+    if args.settings and args.action == "status":
+        print(json.dumps(settings_snapshot(client), ensure_ascii=False))
+        return 0
+    if args.settings and args.action == "scan":
+        try:
+            return refresh_networks(client, warm=False, settings=True)
+        except WifiError as error:
+            print(error, file=sys.stderr)
+            return 1
     if args.action in ("warm", "scan"):
         return refresh_networks(client, warm=args.action == "warm")
 
@@ -416,21 +521,28 @@ def main():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            return 0
+            if args.settings:
+                print("Another Wi-Fi action is in progress.", file=sys.stderr)
+            return int(args.settings)
         update_panel(qs_wifi_notice="", qs_wifi_activity={
             "connect": "Connecting…", "disconnect": "Disconnecting…",
+            "disconnect-wired": "Disconnecting…", "forget": "Forgetting network…", "toggle-power": "Changing Wi-Fi…",
         }[args.action])
         try:
             if args.action == "connect":
                 connect_to(client, args.identifier)
+            elif args.settings:
+                change_settings(client, args.action, args.identifier)
             else:
                 disconnect_from(client, args.identifier)
         except (WifiError, GLib.Error) as error:
-            message = str(error) if isinstance(error, WifiError) else {
+            message = str(error) if isinstance(error, WifiError) or args.settings else {
                 "connect": "NetworkManager could not connect to that network.",
                 "disconnect": "NetworkManager could not disconnect this adapter.",
             }[args.action]
             update_panel(qs_wifi_notice=message)
+            if args.settings:
+                print(message, file=sys.stderr)
             return 1
         finally:
             publish_networks(client, qs_wifi_activity="")

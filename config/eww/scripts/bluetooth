@@ -35,15 +35,15 @@ def dbus_error_message(error):
     return error.message.removeprefix(f"GDBus.Error:{name}: ")
 
 
-def snapshot(objects):
+def snapshot(objects, details=False):
     adapters = {path: interfaces[ADAPTER] for path, interfaces in objects.items() if ADAPTER in interfaces}
     powered = {path for path, adapter in adapters.items() if adapter.get("Powered")}
     devices = []
     for path, interfaces in objects.items():
         device = interfaces.get(DEVICE)
         identifier = path.removeprefix("/org/bluez/")
-        if (not device or not DEVICE_ID.fullmatch(identifier)
-                or device.get("Adapter") not in powered or device.get("Blocked")):
+        if (not device or not DEVICE_ID.fullmatch(identifier) or device.get("Blocked")
+                or not (device.get("Adapter") in powered or details and device.get("Paired"))):
             continue
         name = device.get("Alias") or device.get("Name") or "Unnamed device"
         devices.append({
@@ -52,13 +52,23 @@ def snapshot(objects):
             "connected": device.get("Connected", False),
             "paired": device.get("Paired", False),
         })
+        if details:
+            battery = interfaces.get(SERVICE + ".Battery1", {}).get("Percentage")
+            devices[-1]["powered"] = device.get("Adapter") in powered
+            devices[-1]["details"] = {
+                "Address": device.get("Address"),
+                "Paired": "Yes" if device.get("Paired") else "No",
+                "Trusted": "Yes" if device.get("Trusted") else "No",
+                "Battery": f"{battery}%" if battery is not None else "",
+                "Signal": f'{device["RSSI"]} dBm' if "RSSI" in device else "",
+            }
     devices.sort(key=lambda device: (not device["connected"], not device["paired"], device["name"].casefold()))
     connected = [device["name"] for device in devices if device["connected"]]
     return {"state": "On" if powered else "Off" if adapters else "Unavailable",
             "name": connected[0] if connected else "", "devices": devices}
 
 
-def scan(bus, objects):
+def scan(bus, objects, settings=False):
     started = []
     try:
         for path, interfaces in objects.items():
@@ -66,7 +76,7 @@ def scan(bus, objects):
                 call(bus, path, ADAPTER, "StartDiscovery")
                 started.append(path)
         for _ in range(6):
-            if not started or not bluetooth_list_open():
+            if not started or not (settings or bluetooth_list_open()):
                 break
             time.sleep(1)
     finally:
@@ -133,6 +143,12 @@ def change_connection(bus, objects, action, identifier):
         if device.get("Connected"):
             call(bus, path, DEVICE, "Disconnect", timeout=12000)
         return
+    if action == "forget":
+        adapter = device.get("Adapter")
+        if not device.get("Paired") or ADAPTER not in objects.get(adapter, {}):
+            raise ValueError("That pairing is no longer available.")
+        call(bus, adapter, ADAPTER, "RemoveDevice", GLib.Variant("(o)", (path,)), timeout=12000)
+        return
     if not device.get("Paired"):
         update_panel(qs_bluetooth_activity="Pairing…")
         start_pairing_agent()
@@ -148,7 +164,8 @@ def change_connection(bus, objects, action, identifier):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("status", "toggle-list", "toggle-power", "scan", "connect", "disconnect"))
+    parser.add_argument("--settings", action="store_true")
+    parser.add_argument("action", choices=("status", "toggle-list", "toggle-power", "scan", "connect", "disconnect", "forget"))
     parser.add_argument("identifier", nargs="?", default="")
     args = parser.parse_args()
     action = args.action
@@ -164,36 +181,45 @@ def main():
             print(json.dumps(snapshot({})))
             return 0
         update_panel(qs_bluetooth_notice="BlueZ is unavailable.")
+        if args.settings:
+            print("BlueZ is unavailable.", file=sys.stderr)
         return 1
     if action == "status":
-        print(json.dumps(snapshot(objects), ensure_ascii=False))
+        print(json.dumps(snapshot(objects, details=args.settings), ensure_ascii=False))
         return 0
 
-    if action == "scan" and (snapshot(objects)["state"] != "On" or not bluetooth_list_open()):
+    if action == "scan" and (snapshot(objects)["state"] != "On" or
+                             not (args.settings or bluetooth_list_open())):
         return 0
     lock_name = "chadwm-bluetooth-scan.lock" if action == "scan" else "chadwm-bluetooth.lock"
     with (Path(GLib.get_user_runtime_dir()) / lock_name).open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            return 0
+            if args.settings:
+                print("Another Bluetooth action is in progress.", file=sys.stderr)
+            return int(args.settings)
         activity = {"toggle-power": "Changing Bluetooth power…",
-                    "connect": "Connecting…", "disconnect": "Disconnecting…"}
+                    "connect": "Connecting…", "disconnect": "Disconnecting…", "forget": "Unpairing…"}
         variable = "qs_bluetooth_scanning" if action == "scan" else "qs_bluetooth_activity"
         update_panel(qs_bluetooth_notice="", **{variable: "true" if action == "scan" else activity[action]})
         state = "Unavailable"
         try:
             if action == "scan":
-                scan(bus, objects)
+                scan(bus, objects, settings=args.settings)
             elif action == "toggle-power":
                 toggle_power(bus, objects)
             else:
                 change_connection(bus, objects, action, args.identifier)
         except GLib.Error as error:
             update_panel(qs_bluetooth_notice=dbus_error_message(error))
+            if args.settings:
+                print(dbus_error_message(error), file=sys.stderr)
             return 1
         except ValueError as error:
             update_panel(qs_bluetooth_notice=str(error))
+            if args.settings:
+                print(error, file=sys.stderr)
             return 1
         finally:
             try:
@@ -203,7 +229,7 @@ def main():
             except GLib.Error:
                 pass
             update_panel(**{variable: "false" if action == "scan" else ""})
-    if action == "toggle-power" and state == "On" and bluetooth_list_open():
+    if not args.settings and action == "toggle-power" and state == "On" and bluetooth_list_open():
         return subprocess.run([sys.executable, __file__, "scan"], check=False).returncode
     return 0
 

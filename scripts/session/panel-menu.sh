@@ -5,7 +5,7 @@ project_dir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/../.." && pw
 report_error() {
   printf '%s\n' "$1" >&2
   if command -v notify-send >/dev/null; then
-    notify-send "ChadWM" "$1"
+    notify-send "KestrelDesk" "$1"
   fi
 }
 
@@ -76,7 +76,7 @@ power_action() {
 
 case "$1" in
   quick-settings|bluetooth|network|audio|power)
-    # Older ChadWM builds still call the individual menu actions.
+    # Older KestrelDesk builds still call the individual menu actions.
     primary=$(xrandr --listmonitors 2>/dev/null |
       awk '$2 ~ /\*/ { sub(/:$/, "", $1); print $1; exit }')
     primary=${primary:-0}

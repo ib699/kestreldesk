@@ -76,8 +76,28 @@ window.chadwm-settings {
     background-color: @settings_panel;
 }
 
+.chadwm-settings .connection-list {
+    background: transparent;
+    color: @settings_fg;
+    padding: 5px;
+}
+
+.chadwm-settings .connection-list row {
+    color: @settings_fg;
+    border-radius: 7px;
+}
+
+.chadwm-settings .connection-list row:hover {
+    background: @settings_hover;
+}
+
+.chadwm-settings .connection-list row:selected {
+    background: @settings_selected;
+}
+
 .chadwm-settings .appearance-tabs button:checked,
-.chadwm-settings .appearance-gallery flowboxchild:selected {
+.chadwm-settings .appearance-gallery flowboxchild:selected,
+.chadwm-settings .display-cards flowboxchild:selected {
     background: @settings_selected;
     color: @settings_accent;
 }
@@ -140,6 +160,21 @@ window.chadwm-settings {
 }
 
 .chadwm-settings .appearance-gallery flowboxchild:selected {
+    border-color: @settings_accent;
+}
+
+.chadwm-settings .display-cards flowboxchild {
+    background: @settings_panel;
+    border: 1px solid @settings_border;
+    border-radius: 10px;
+}
+
+.chadwm-settings .display-cards flowboxchild:hover {
+    background: @settings_hover;
+}
+
+.chadwm-settings .display-cards flowboxchild:selected {
+    background: @settings_selected;
     border-color: @settings_accent;
 }
 

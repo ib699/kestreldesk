@@ -113,7 +113,7 @@ battery() {
 }
 
 render() {
-  # ChadWM draws the fields on opposite sides of the title area.
+  # KestrelDesk draws the fields on opposite sides of the title area.
   printf '%s\t' "$(LC_TIME=C date '+%a %d %b - %H:%M')"
   [ -z "$updates" ] || segment "$blue" "" "$updates"
   [ "$usb_mounted" = yes ] && segment "$green" "" "" "^j^"
@@ -127,13 +127,15 @@ interval=0
 updates=
 links=00
 usb_mounted=no
+private_media="/run/media/$(id -un)"
 panel_commands="$project_dir/scripts/session/panel-menu.sh"
 while true; do
   load_theme
   if [ $((interval % 3)) -eq 0 ]; then
     links=$("$panel_commands" status-links)
     usb_mounted=no
-    if mountpoint -q -- "$HOME/media" && "$project_dir/scripts/hardware/usb-media.py" status 2>/dev/null; then
+    if { [ -L "$HOME/media" ] || [ -d "$private_media" ] || mountpoint -q -- "$HOME/media"; } &&
+       "$project_dir/scripts/hardware/usb-media.py" status 2>/dev/null; then
       usb_mounted=yes
     fi
   fi

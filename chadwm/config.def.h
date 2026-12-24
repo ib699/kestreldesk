@@ -71,7 +71,7 @@ static const char *colors[][3]      = {
 /* tagging */
 static char *tags[] = { "1", "2", "3", "4", "5", "6" };
 
-#define PANELCMD(action) { "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/session/panel-menu.sh\" " action, NULL }
+#define PANELCMD(action) { "/bin/sh", "-c", "exec \"" KESTRELDESK_DIR "/scripts/session/panel-menu.sh\" " action, NULL }
 static const char *lockcmd[]        = PANELCMD("hibernate");
 
 static const char barlogo[] = "";
@@ -137,7 +137,7 @@ static const Layout layouts[] = {
 #define SHCMD(cmd) { .v = (const char*[]){ "/bin/sh", "-c", cmd, NULL } }
 
 /* custom launchers*/
-static const char *langcmd[]  = { "/bin/sh", "-c", "exec \"$HOME/.config/chadwm/scripts/session/toggle-keyboard.sh\"", NULL };
+static const char *langcmd[]  = { "/bin/sh", "-c", "exec \"" KESTRELDESK_DIR "/scripts/session/toggle-keyboard.sh\"", NULL };
 static const char *screenshotcmd[]  = { "flameshot", "gui", NULL };
 
 /* commands */
@@ -161,11 +161,11 @@ static const Key keys[] = {
     { MODKEY,                           XK_c,       spawn,          SHCMD("rofi -show drun") },
     { MODKEY,                           XK_Return,  spawn,          SHCMD("alacritty")},
     { MODKEY|ControlMask,                 XK_u,       togglequicksettings, {0} },
-    { MODKEY,                           XK_u,       spawn,          SHCMD("exec alacritty --hold -T 'Mount USB' -e \"$HOME/.config/chadwm/scripts/hardware/usb-media.py\" mount") },
-    { MODKEY|ShiftMask,               XK_u,       spawn,          SHCMD("exec alacritty --hold -T 'Unmount USB' -e \"$HOME/.config/chadwm/scripts/hardware/usb-media.py\" unmount") },
-    { MODKEY|ShiftMask,                 XK_t,       spawn,          SHCMD("exec \"$HOME/.config/chadwm/scripts/appearance/theme-menu.sh\"") },
-    { MODKEY|ShiftMask,                 XK_s,       spawn,          SHCMD("exec \"$HOME/.config/chadwm/settings/chadwm-settings.py\"") },
-    { MODKEY,                           XK_p,       spawn,          SHCMD("exec \"$HOME/.config/chadwm/scripts/hardware/displays.sh\"") },
+    { MODKEY,                           XK_u,       spawn,          SHCMD("exec alacritty --hold -T 'Mount USB' -e \"" KESTRELDESK_DIR "/scripts/hardware/usb-media.py\" mount") },
+    { MODKEY|ShiftMask,               XK_u,       spawn,          SHCMD("exec alacritty --hold -T 'Unmount USB' -e \"" KESTRELDESK_DIR "/scripts/hardware/usb-media.py\" unmount") },
+    { MODKEY|ShiftMask,                 XK_t,       spawn,          SHCMD("exec \"" KESTRELDESK_DIR "/scripts/appearance/theme-menu.sh\"") },
+    { MODKEY|ShiftMask,                 XK_s,       spawn,          SHCMD("exec \"" KESTRELDESK_DIR "/settings/chadwm-settings.py\"") },
+    { MODKEY,                           XK_p,       spawn,          SHCMD("exec \"" KESTRELDESK_DIR "/scripts/hardware/displays.sh\"") },
     { ShiftMask,                        XK_space,   spawn,          {.v = langcmd } },
 
 

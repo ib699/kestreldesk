@@ -86,7 +86,7 @@ case ${1:-} in
         palette=$2
         wallpaper=$3
         save_selection || {
-            printf 'ChadWM could not apply the desktop theme.\n' >&2
+            printf 'KestrelDesk could not apply the desktop theme.\n' >&2
             exit 1
         }
         ;;

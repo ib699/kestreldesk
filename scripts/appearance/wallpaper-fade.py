@@ -22,7 +22,7 @@ def wallpaper_window(image, geometry):
     scaled = image.scale_simple(scaled_width, scaled_height, GdkPixbuf.InterpType.BILINEAR)
     cropped = scaled.new_subpixbuf((scaled_width - width) // 2, (scaled_height - height) // 2, width, height)
 
-    window = Gtk.Window(type=Gtk.WindowType.POPUP, title="ChadWM wallpaper transition")
+    window = Gtk.Window(type=Gtk.WindowType.POPUP, title="KestrelDesk wallpaper transition")
     window.set_accept_focus(False)
     window.set_focus_on_map(False)
     window.set_type_hint(Gdk.WindowTypeHint.DESKTOP)

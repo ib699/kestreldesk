@@ -1,4 +1,4 @@
-"""Appearance controls for ChadWM Settings."""
+"""Appearance controls for KestrelDesk Settings."""
 
 import colorsys
 from math import sqrt
@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 from threading import Thread
+import tomllib
 
 from gi.repository import GdkPixbuf, GLib, GObject, Gtk, Pango
 
@@ -17,6 +18,8 @@ PALETTES = PROJECT / "themes/bar"
 DEFAULT_WALLPAPER = PROJECT / "assets/wallpapers/chad.png"
 GTK_THEME_ASSETS = PROJECT / "themes/gtk"
 WALLPAPERS = PROJECT / "assets/wallpapers/ml4w"
+SHIKAI_WALLPAPERS = Path("/usr/share/web-greeter/themes/shikai/assets/media/wallpapers")
+GREETER_CONFIG = Path("/etc/lightdm/web-greeter.toml")
 THEME_STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "chadwm/theme"
 THEME_DIRECTIVE = re.compile(
     r'/\*.*?\*/|//[^\n]*|(?P<directive>^[ \t]*@theme[ \t]+"(?P<theme>(?:\\.|[^"\\\n])*)"[ \t]*;?)',
@@ -45,6 +48,34 @@ def wallpaper_catalog():
         palette, filename, _ = line.split("\t")
         title = Path(filename).stem.replace("-", " ").replace("_", " ").capitalize()
         yield palette, WALLPAPERS / filename, title
+
+
+def shikai_wallpapers():
+    directories = [SHIKAI_WALLPAPERS]
+    try:
+        with GREETER_CONFIG.open("rb") as config:
+            greeter = tomllib.load(config)
+        if greeter.get("greeter", {}).get("theme") == "shikai":
+            directory = greeter.get("branding", {}).get("background-images-dir")
+            if isinstance(directory, str) and Path(directory).is_absolute():
+                directories.insert(0, Path(directory))
+    except (OSError, ValueError):
+        pass
+    seen = set()
+    for directory in dict.fromkeys(directories):
+        try:
+            paths = sorted(directory.iterdir())
+        except OSError:
+            continue
+        for path in paths:
+            if path.suffix.casefold() not in (".jpg", ".jpeg", ".png", ".webp", ".avif") or not path.is_file():
+                continue
+            canonical = path.resolve()
+            if canonical in seen:
+                continue
+            seen.add(canonical)
+            name = re.sub(r"^Wallpaper(?=\d)", "", path.stem, flags=re.IGNORECASE)
+            yield "unmatched", canonical, f"Shikai {name}"
 
 
 def color_profile(pixbuf):
@@ -521,7 +552,7 @@ class Appearance(Gtk.Box):
         thumbnails = []
         collection = list(wallpaper_catalog())
         self.download.set_visible(any(not path.is_file() for _, path, _ in collection))
-        entries = [("", DEFAULT_WALLPAPER, "Original ChadWM"), *collection]
+        entries = [("", DEFAULT_WALLPAPER, "Original ChadWM"), *shikai_wallpapers(), *collection]
         known = {path for _, path, _ in entries}
         if self.wallpaper not in known:
             entries.append(("", self.wallpaper, self.wallpaper.stem))

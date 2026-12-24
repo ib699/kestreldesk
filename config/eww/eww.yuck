@@ -213,7 +213,7 @@
 
 (defwidget qs-settings []
   (box :class "qs-card qs-settings" :orientation "v" :space-evenly false
-    (qs-setting :icon "" :title "ChadWM Settings"
+    (qs-setting :icon "" :title "KestrelDesk Settings"
                 :command "../../scripts/session/panel-menu.sh settings >/dev/null 2>&1 &")))
 
 (defwidget qs-action [icon title command]

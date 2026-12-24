@@ -1,7 +1,11 @@
 """Display and USB pages backed by ChadWM's session scripts."""
 
 import json
+import math
 from pathlib import Path
+import shutil
+import sys
+import time
 
 from gi.repository import Gio, GLib, Gtk
 
@@ -77,91 +81,50 @@ class HardwarePage(Gtk.Box):
         self.process.communicate_utf8_async(None, None, complete)
 
 
-class ConnectionPage(HardwarePage):
-    def __init__(self, launch_manager):
-        super().__init__("Connections")
-        self.panel = SCRIPTS / "session/panel-menu.sh"
-        self.radios = {}
-        self.radio_toggle = {
-            "Wi-Fi": [self.panel, "wifi-toggle"],
-            "Bluetooth": [PROJECT / "config/eww/scripts/bluetooth", "toggle-power"],
-        }
-        entries = (
-            ("Wi-Fi", "network-wireless-symbolic", "Network Settings", "nm-connection-editor", "nm-connection-editor"),
-            ("Bluetooth", "bluetooth-symbolic", "Bluetooth Settings", "blueman-manager", "blueman"),
-        )
-        for name, icon, label, manager, package in entries:
-            row = Gtk.Box(spacing=14, border_width=16)
-            image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.DND)
-            image.get_style_context().add_class("connection-icon")
-            row.pack_start(image, False, False, 0)
-            details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER)
-            details.add(title(name, "card-title"))
-            state = caption("Reading status…")
-            details.add(state)
-            row.pack_start(details, True, True, 0)
-            settings = button(label, lambda widget, program=manager, dependency=package:
-                              launch_manager(widget, program, dependency))
-            settings.set_valign(Gtk.Align.CENTER)
-            row.pack_end(settings, False, False, 0)
-            toggle = button("Turn On", lambda _, radio=name: self.toggle_radio(radio))
-            toggle.set_valign(Gtk.Align.CENTER)
-            toggle.set_sensitive(False)
-            self.radios[name] = (state, toggle)
-            row.pack_end(toggle, False, False, 0)
-            self.pack_start(card(row), False, False, 0)
-        self.pack_start(self.status, False, False, 0)
-        self.connect("map", self.refresh)
-
-    def refresh(self, *_):
-        self.request([self.panel, "connection-status"], self.display_status)
-
-    def display_status(self, output):
-        state, ssid, bluetooth = output.splitlines()
-        bluez = json.loads(bluetooth)
-        for name, power, connection in (("Wi-Fi", state, ssid),
-                                        ("Bluetooth", bluez.get("state", "Unavailable"), bluez.get("name", ""))):
-            label, toggle = self.radios[name]
-            label.set_text(connection or power)
-            toggle.set_label("Turn Off" if power == "On" else "Turn On")
-            toggle.set_sensitive(power in ("On", "Off"))
-        self.status.set_text("")
-
-    def toggle_radio(self, name):
-        if self.process is not None:
-            return
-        self.status.set_text(f"Changing {name}…")
-        self.request(self.radio_toggle[name], lambda _: self.refresh())
-
-
 class DisplayPage(HardwarePage):
     def __init__(self):
         super().__init__("Displays")
         self.script = SCRIPTS / "hardware/displays.sh"
         self.monitors = {}
+        self.primary_output = None
+        self.mirror_modes = []
+        self.mirror = {}
+        self.refreshing = False
 
-        self.summary = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, border_width=14)
-        self.pack_start(card(self.summary), False, False, 0)
+        self.summary = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=True,
+                                   column_spacing=10, row_spacing=10, max_children_per_line=3,
+                                   homogeneous=True)
+        self.summary.get_style_context().add_class("display-cards")
+        self.summary.connect("selected-children-changed", self.display_selected)
+        self.pack_start(self.summary, False, False, 0)
 
         layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, border_width=14)
         grid = Gtk.Grid(column_spacing=16, row_spacing=10)
         self.layout = ThemePicker()
-        self.layout.append("extend", "Extend displays")
-        self.layout.append("primary-only", "Single display")
-        self.monitor = ThemePicker()
-        self.monitor.connect("changed", self.monitor_changed)
+        for key, label in (
+            ("extend", "Extend displays"), ("mirror", "Mirror displays"),
+            ("primary-only", "Primary display only"), ("external-only", "External display only"),
+            ("single", "Selected display only"),
+        ):
+            self.layout.append(key, label)
+        self.monitor = None
         self.resolution = ThemePicker()
+        self.side = ThemePicker()
+        self.side.append("right", "To the right of the primary display")
+        self.side.append("left", "To the left of the primary display")
         self.zoom = ThemePicker()
         self.zoom.append("0", "Automatic")
         for value in (50, 67, 75, 80, 90, 100, 110, 125, 133, 150, 175, 200):
             self.zoom.append(str(value), f"{value}%")
         field(grid, 0, "Display layout", self.layout)
-        field(grid, 1, "Display to configure", self.monitor)
+        field(grid, 1, "External display position", self.side)
         field(grid, 2, "Resolution", self.resolution)
         field(grid, 3, "Desktop zoom", self.zoom)
         self.use_all = Gtk.CheckButton(label="Use this zoom on all displays")
         grid.attach(self.use_all, 1, 4, 1, 1)
         layout.add(grid)
+        self.layout_hint = caption()
+        layout.add(self.layout_hint)
         self.pack_start(card(layout), False, False, 0)
 
         self.pack_start(self.status, False, False, 0)
@@ -172,55 +135,114 @@ class DisplayPage(HardwarePage):
         footer.pack_end(self.apply, False, False, 0)
         self.pack_start(footer, False, False, 0)
         self.connect("map", self.refresh)
+        self.layout.connect("changed", self.update_controls)
 
     def refresh(self, *_):
         self.request([self.script, "--status"], self.display_status)
 
     def display_status(self, output):
         data = json.loads(output)
-        selected = self.monitor.get_active_id()
+        self.refreshing = True
+        selected = self.monitor
         self.monitors = {monitor["name"]: monitor for monitor in data["monitors"]}
-        self.layout.set_active_id(data["layout"])
-        self.monitor.clear()
+        self.primary_output = data["primary_output"]
+        self.mirror_modes = data["mirror_modes"]
+        self.mirror = data["mirror"]
+        if data["layout"] in ("single", "external-only") and data["single_output"] in self.monitors:
+            selected = data["single_output"]
+        self.side.set_active_id(data["external_side"])
+        self.monitor = None
         for row in self.summary.get_children():
             row.destroy()
+        selected_card = None
         for name, monitor in self.monitors.items():
-            kind = "Primary" if monitor["primary"] else "Extended" if monitor["active"] else "Inactive"
-            info = f'{kind}  ·  {monitor["mode"]}  ·  {monitor["zoom"]}% zoom' if monitor["active"] else kind
-            row = Gtk.Box(spacing=12)
-            image = Gtk.Image.new_from_icon_name("video-display-symbolic", Gtk.IconSize.MENU)
-            row.pack_start(image, False, False, 0)
-            row.pack_start(title(name, "card-title"), True, True, 0)
-            row.pack_end(caption(info), False, False, 0)
-            self.summary.pack_start(row, False, False, 0)
-            self.monitor.append(name, name)
+            kind = ("Primary" if monitor["primary"] else "Mirrored" if monitor["mirrored"] else
+                    "Extended" if monitor["active"] else "Off")
+            mode = monitor["mode"].replace("x", " × ", 1)
+            details = f'{mode}  ·  {monitor["zoom"]}% zoom' if monitor["active"] else "Connected"
+            item = Gtk.FlowBoxChild()
+            item.output = name
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, border_width=12)
+            heading = Gtk.Box(spacing=8)
+            heading.pack_start(Gtk.Image.new_from_icon_name("video-display-symbolic", Gtk.IconSize.MENU),
+                               False, False, 0)
+            heading.pack_start(title(monitor["title"], "card-title"), True, True, 0)
+            row.add(heading)
+            row.add(caption(f"{name}  ·  {kind}"))
+            row.add(caption(details))
+            item.add(row)
+            self.summary.add(item)
+            if name == selected or selected not in self.monitors and name == self.primary_output:
+                selected_card = item
         self.summary.show_all()
-        preferred = next((name for name, monitor in self.monitors.items() if monitor["primary"]), None)
-        self.monitor.set_active_id(selected if selected in self.monitors else preferred)
-        self.apply.set_sensitive(bool(self.monitors))
+        if selected_card:
+            self.summary.select_child(selected_card)
+        self.layout.set_active_id(data["layout"])
+        self.refreshing = False
+        self.update_controls()
         self.status.set_text("" if self.monitors else "No connected displays were found.")
 
-    def monitor_changed(self, *_):
-        monitor = self.monitors[self.monitor.get_active_id()]
+    def display_selected(self, *_):
+        chosen = self.summary.get_selected_children()
+        if not chosen:
+            return
+        self.monitor = chosen[0].output
+        self.update_controls()
+
+    def update_controls(self, *_):
+        if self.refreshing:
+            return
+        layout = self.layout.get_active_id()
+        chosen = self.monitor if self.monitor in self.monitors else self.primary_output
+        if layout == "primary-only":
+            chosen = self.primary_output
+        elif layout == "external-only":
+            external = [name for name, monitor in self.monitors.items() if not monitor["built_in"]]
+            if chosen not in external:
+                chosen = next((name for name in external if self.monitors[name]["primary"]),
+                              next(iter(external), None))
+        if chosen and chosen != self.monitor:
+            item = next((child for child in self.summary.get_children() if child.output == chosen), None)
+            if item and item not in self.summary.get_selected_children():
+                self.summary.select_child(item)
+                return
+
+        mirrored = layout == "mirror"
+        monitor = self.monitors.get(chosen, {})
+        modes = self.mirror_modes if mirrored else monitor.get("modes", [])
+        self.side.set_sensitive(layout == "extend")
+        self.use_all.set_sensitive(not mirrored and bool(modes))
+        self.resolution.set_sensitive(bool(modes))
+        self.zoom.set_sensitive(bool(modes))
+        self.apply.set_sensitive(bool(modes))
+        self.layout_hint.set_text({
+            "mirror": ("Displays share a resolution and zoom."
+                       if modes else "Connect two displays with a shared resolution to mirror."),
+            "primary-only": "Use the built-in display when available.",
+            "external-only": ("Only the selected external display stays on."
+                              if chosen else "Connect an external display to use this layout."),
+            "single": "Only the display selected above stays on.",
+        }.get(layout, ""))
         self.resolution.clear()
         self.resolution.append("auto", "Automatic")
-        for mode in monitor["modes"]:
-            self.resolution.append(mode, mode)
-        self.initial_resolution = monitor["resolution_choice"]
+        for mode in modes:
+            self.resolution.append(mode, mode.replace("x", " × ", 1))
+        self.initial_resolution = (self.mirror.get("resolution", "auto") if mirrored else
+                                   monitor.get("resolution_choice", "auto"))
+        if self.initial_resolution not in self.resolution.options:
+            self.initial_resolution = "auto"
         self.resolution.set_active_id(self.initial_resolution)
-        if self.resolution.get_active_id() is None:
-            self.resolution.set_active_id("auto")
-        self.initial_zoom = str(monitor["zoom_choice"])
+        self.initial_zoom = str(self.mirror.get("zoom", 0) if mirrored else monitor.get("zoom_choice", 0))
+        if self.initial_zoom not in self.zoom.options:
+            self.initial_zoom = "0"
         self.zoom.set_active_id(self.initial_zoom)
-        if self.zoom.get_active_id() is None:
-            self.zoom.set_active_id("0")
         self.use_all.set_active(False)
 
     def apply_changes(self, _button):
-        if self.process is not None or not self.monitor.get_active_id():
+        if self.process is not None or not self.monitor:
             return
-        args = [self.script, "--configure", "--layout", self.layout.get_active_id(),
-                "--output", self.monitor.get_active_id()]
+        args = [str(self.script), "--preview", "--layout", self.layout.get_active_id(),
+                "--external-side", self.side.get_active_id(), "--output", self.monitor]
         resolution, zoom = self.resolution.get_active_id(), self.zoom.get_active_id()
         if resolution != self.initial_resolution:
             args.extend(("--resolution", resolution))
@@ -229,26 +251,102 @@ class DisplayPage(HardwarePage):
         if self.use_all.get_active():
             args.append("--all-displays")
         self.status.set_text("Applying display settings…")
-        self.request(args, lambda _: self.refresh())
+        pipes = (Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE |
+                 Gio.SubprocessFlags.STDERR_PIPE)
+        try:
+            self.process = Gio.Subprocess.new(args, pipes)
+        except GLib.Error as error:
+            self.status.set_text(str(error))
+            return
+        self.apply.set_sensitive(False)
+        stream = Gio.DataInputStream.new(self.process.get_stdout_pipe())
+        stream.read_line_async(GLib.PRIORITY_DEFAULT, None, self.preview_ready)
+
+    def preview_ready(self, stream, result):
+        try:
+            line, _ = stream.read_line_finish_utf8(result)
+            if line:
+                self.confirm_display(json.loads(line)["deadline"])
+                return
+        except (GLib.Error, ValueError, KeyError) as error:
+            self.status.set_text(str(error))
+        self.finish_preview(False)
+
+    def confirm_display(self, deadline):
+        dialog = Gtk.MessageDialog(
+            transient_for=self.get_toplevel(), destroy_with_parent=True, modal=True,
+            text="Keep these display settings?", message_type=Gtk.MessageType.QUESTION,
+        )
+        dialog.get_style_context().add_class("chadwm-settings")
+        dialog.add_button("Revert", Gtk.ResponseType.CANCEL)
+        keep = dialog.add_button("Keep Changes", Gtk.ResponseType.ACCEPT)
+        keep.get_style_context().add_class("suggested-action")
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        timer = None
+
+        def finish(_dialog, response):
+            dialog.destroy()
+            self.finish_preview(response == Gtk.ResponseType.ACCEPT and time.monotonic() < deadline)
+
+        def tick():
+            remaining = math.ceil(deadline - time.monotonic())
+            if remaining <= 0:
+                dialog.response(Gtk.ResponseType.CANCEL)
+                return GLib.SOURCE_REMOVE
+            dialog.format_secondary_text(f"Reverting in {remaining} second{'s' if remaining != 1 else ''}.")
+            return GLib.SOURCE_CONTINUE
+
+        def stop_timer(*_):
+            if timer and GLib.MainContext.default().find_source_by_id(timer):
+                GLib.source_remove(timer)
+
+        dialog.connect("response", finish)
+        dialog.connect("destroy", stop_timer)
+        dialog.show_all()
+        timer = GLib.timeout_add(200, tick)
+        tick()
+
+    def finish_preview(self, keep):
+        process = self.process
+        pipe = process.get_stdin_pipe()
+        try:
+            pipe.write_all(b"keep\n" if keep else b"revert\n", None)
+            pipe.close(None)
+        except GLib.Error:
+            pass
+
+        def completed(child, result):
+            self.process = None
+            child.wait_finish(result)
+            if child.get_successful():
+                self.refresh()
+            else:
+                error = Gio.DataInputStream.new(child.get_stderr_pipe())
+                message, _ = error.read_line_utf8(None)
+                self.status.set_text(message or "The display changes could not be applied.")
+                self.apply.set_sensitive(True)
+
+        process.wait_async(None, completed)
 
 
 class UsbPage(HardwarePage):
     def __init__(self):
         super().__init__("USB Drives")
         self.script = SCRIPTS / "hardware/usb-media.py"
-        self.terminal = None
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, border_width=16)
-        self.mount_status = title("USB drives", "card-title")
+        self.mount_status = title("Removable storage", "card-title")
         content.add(self.mount_status)
         self.destination = caption()
         content.add(self.destination)
         row = Gtk.Box(spacing=8)
         self.devices = ThemePicker()
         self.devices.set_hexpand(True)
+        self.drives = {}
+        self.location_busy = False
         row.pack_start(self.devices, True, True, 0)
         self.mount = button("Mount", self.mount_drive, primary=True)
-        self.unmount = button("Unmount", lambda _: self.run_usb("unmount"))
+        self.unmount = button("Unmount", self.unmount_drive)
         self.mount.set_sensitive(False)
         self.unmount.set_sensitive(False)
         row.pack_end(self.unmount, False, False, 0)
@@ -260,7 +358,15 @@ class UsbPage(HardwarePage):
         refresh.set_halign(Gtk.Align.START)
         self.pack_start(refresh, False, False, 0)
         self.pack_start(self.status, False, False, 0)
+        self.devices.connect("changed", self.drive_selected)
         self.connect("map", self.refresh)
+        self.volumes = Gio.VolumeMonitor.get()
+        for event in ("mount-added", "mount-removed", "volume-added", "volume-removed"):
+            self.volumes.connect(event, self.volumes_changed)
+
+    def volumes_changed(self, *_):
+        if self.get_mapped():
+            self.refresh()
 
     def refresh(self, *_):
         self.request([self.script, "list"], self.device_status)
@@ -268,49 +374,122 @@ class UsbPage(HardwarePage):
     def device_status(self, output):
         data = json.loads(output)
         selected = self.devices.get_active_id()
+        self.target = data["target"]
+        self.location_busy = data["occupied"]
+        self.drives = {device["path"]: device for device in data["mounted_drives"] + data["available"]}
         self.devices.clear()
-        if data["mounted"]:
-            device = data["mounted"]
-            self.mount_status.set_text(f'Mounted  ·  {device.get("label") or device["path"]}')
-        elif data["occupied"]:
-            self.mount_status.set_text("Mount location already in use")
-        else:
-            self.mount_status.set_text("No USB drive mounted here")
-        self.destination.set_text(data["target"])
-        for device in data["available"]:
+        for device in self.drives.values():
             name = device.get("label") or device["path"]
-            self.devices.append(device["path"], f'{name}  ·  {device["size"]}  ·  {device["fstype"]}')
+            state = "Mounted" if device.get("location") else device["fstype"]
+            self.devices.append(device["path"], f'{name}  ·  {device["size"]}  ·  {state}')
         if self.devices.options:
             key = selected if selected in self.devices.options else next(iter(self.devices.options))
             self.devices.set_active_id(key)
         else:
-            self.devices.caption.set_text("No available USB drive")
-        self.mount.set_sensitive(self.terminal is None and bool(data["available"]) and not data["occupied"])
-        self.unmount.set_sensitive(self.terminal is None and data["mounted"] is not None)
+            self.devices.caption.set_text("No USB drive connected")
+        self.drive_selected()
         self.status.set_text("")
+
+    def drive_selected(self, *_):
+        drive = self.drives.get(self.devices.get_active_id())
+        location = drive.get("location") if drive else None
+        self.mount.set_sensitive(bool(drive) and not location and not self.location_busy)
+        self.unmount.set_sensitive(bool(location))
+        if not drive:
+            self.mount_status.set_text("Removable storage")
+            self.destination.set_text("Connect a USB drive to get started.")
+        elif location:
+            self.mount_status.set_text("Mounted")
+            self.destination.set_text(location)
+        elif self.location_busy:
+            self.mount_status.set_text("Mount location already in use")
+            self.destination.set_text(self.target)
+        else:
+            self.mount_status.set_text("Ready to mount")
+            self.destination.set_text(self.target)
 
     def mount_drive(self, _button):
         if self.devices.get_active_id():
             self.run_usb("mount", "--device", self.devices.get_active_id())
 
+    def unmount_drive(self, _button):
+        if self.devices.get_active_id():
+            self.run_usb("unmount", "--device", self.devices.get_active_id())
+
     def run_usb(self, action, *options):
-        if self.terminal is not None:
+        if self.process is not None:
             return
-        try:
-            self.terminal = Gio.Subprocess.new(
-                ["alacritty", "--hold", "-T", f"ChadWM USB · {action.capitalize()}",
-                 "-e", str(self.script), action, *options], Gio.SubprocessFlags.NONE
-            )
-        except GLib.Error as error:
-            self.status.set_text(str(error))
+        self.status.set_text("Mounting drive…" if action == "mount" else "Unmounting drive…")
+        self.request([self.script, action, *options], lambda _: self.refresh())
+
+
+class PointerPage(HardwarePage):
+    def __init__(self):
+        super().__init__("Mouse & Touchpad")
+        self.command = [sys.executable, SCRIPTS / "hardware/pointer_settings.py"]
+        self.initial = {}
+        self.updating = False
+        grid = Gtk.Grid(column_spacing=16, row_spacing=16, border_width=16)
+        self.speed = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -100, 100, 5)
+        self.speed.set_digits(0)
+        self.speed.add_mark(0, Gtk.PositionType.BOTTOM, None)
+        self.speed.connect("format-value", lambda _, value: f"{value:+.0f}%" if value else "0%")
+        field(grid, 0, "Pointer speed", self.speed)
+        self.toggles = {}
+        for row, key, label in ((1, "scroll", "Natural scrolling"), (2, "tap", "Tap to click")):
+            toggle = self.toggles[key] = Gtk.Switch()
+            field(grid, row, label, toggle)
+            toggle.set_halign(Gtk.Align.START)
+            toggle.connect("notify::active", self.settings_changed)
+        self.speed.set_sensitive(False)
+        self.speed.connect("value-changed", self.settings_changed)
+        for toggle in self.toggles.values():
+            toggle.set_sensitive(False)
+        self.pack_start(card(grid), False, False, 0)
+        self.pack_start(caption("Pointer speed applies to the mouse and touchpad. Scrolling and tapping apply to the touchpad."), False, False, 0)
+        self.pack_start(self.status, False, False, 0)
+        self.apply = button("Apply Pointer Settings", self.apply_changes, primary=True)
+        self.apply.set_halign(Gtk.Align.END)
+        self.apply.set_sensitive(False)
+        self.pack_start(self.apply, False, False, 0)
+        self.connect("map", self.refresh)
+
+    def refresh(self, *_):
+        if not shutil.which("xinput"):
+            self.status.set_text("Install xorg-xinput to adjust pointer settings.")
             return
-        self.mount.set_sensitive(False)
-        self.unmount.set_sensitive(False)
-        self.status.set_text("Follow the prompt in the terminal, then close it to refresh this page.")
+        self.request([*self.command, "--status"], self.load_preferences)
 
-        def finished(process, result):
-            process.wait_finish(result)
-            self.terminal = None
-            self.refresh()
+    def load_preferences(self, output):
+        self.initial = json.loads(output)
+        self.updating = True
+        self.speed.set_value(self.initial["speed"] or 0)
+        self.speed.set_sensitive(self.initial["speed"] is not None)
+        for key, toggle in self.toggles.items():
+            toggle.set_active(bool(self.initial[key]))
+            toggle.set_sensitive(self.initial[key] is not None)
+        self.updating = False
+        self.settings_changed()
+        if not any(value is not None for value in self.initial.values()):
+            self.status.set_text("No supported pointer devices were found.")
 
-        self.terminal.wait_async(None, finished)
+    def changes(self):
+        values = {"speed": round(self.speed.get_value())}
+        values.update({key: int(toggle.get_active()) for key, toggle in self.toggles.items()})
+        return {key: value for key, value in values.items()
+                if self.initial.get(key) is not None and value != self.initial[key]}
+
+    def settings_changed(self, *_):
+        if not self.updating:
+            self.apply.set_sensitive(bool(self.changes()))
+
+    def apply_changes(self, _button):
+        if self.process is not None:
+            return
+        options = [token for key, value in self.changes().items() for token in (f"--{key}", str(value))]
+        if options:
+            self.request([*self.command, *options], self.applied)
+
+    def applied(self, _output):
+        self.status.set_text("Pointer settings saved.")
+        self.refresh()

@@ -5,16 +5,22 @@ import time
 
 
 def update_panel(**values):
-    subprocess.run(
-        ["eww", "update", *(f"{name}={value}" for name, value in values.items())],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
-    )
+    try:
+        subprocess.run(
+            ["eww", "update", *(f"{name}={value}" for name, value in values.items())],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+        )
+    except FileNotFoundError:
+        return
 
 
 def panel_var(name):
-    return subprocess.run(
-        ["eww", "get", name], capture_output=True, text=True, check=False,
-    ).stdout.strip()
+    try:
+        return subprocess.run(
+            ["eww", "get", name], capture_output=True, text=True, check=False,
+        ).stdout.strip()
+    except FileNotFoundError:
+        return ""
 
 
 def panel_geometry(resize_window=0, resize_height=0):
