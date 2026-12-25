@@ -25,6 +25,10 @@ if command -v xbacklight >/dev/null; then
 fi
 xset r rate 200 50 &
 
+if [ -r "${XDG_STATE_HOME:-$HOME/.local/state}/KestrelDesk/display-idle" ]; then
+    python3 "$project_dir/scripts/hardware/power_settings.py" --restore
+fi
+
 if command -v xinput >/dev/null; then
     python3 "$project_dir/scripts/hardware/pointer_settings.py"
 fi

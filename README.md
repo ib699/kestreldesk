@@ -140,6 +140,8 @@ Click the network, Bluetooth, audio, or power icon in the bar or press **Alt+Ctr
 
 Click **us** or **ir** between the battery percentage and Bluetooth to switch keyboard layouts. **Shift+Space** switches layouts too.
 
+The bar shows workspaces as dots. Larger dots indicate open windows. The active workspace has a rounded accent marker that briefly splits into three dots as it moves. Click a dot or use **Alt+1** through **Alt+6**.
+
 ### Edit shortcuts in KestrelDesk Settings
 
 Press **Alt+Shift+S** or run `~/.config/KestrelDesk/settings/kestreldesk-settings.py`. Select **Keyboard** in the sidebar to see the bindings from `KestrelDesk/config.def.h`. Click a category to expand it or search to open matching categories automatically.
@@ -157,7 +159,7 @@ Open **KestrelDesk Settings → Connections**. Its two tabs keep network and Blu
 
 ### Monocle and window tabs
 
-Monocle stacks the tiled windows on the current workspace so the focused window fills the available space. With two or more windows open, a tab bar appears at the bottom. Click a tab to switch windows. The layout indicator shows the window count, such as `[3]`.
+Monocle stacks the tiled windows on the current workspace so the focused window fills the available space. With two or more windows open, a tab bar appears at the bottom. Click a tab to switch windows. Each layout has a bar icon from the bundled font requirement. Monocle uses a single-window icon with the window count beside it. [Nerd Fonts icon reference](https://www.nerdfonts.com/cheat-sheet)
 
 | Keys | Action |
 | --- | --- |
@@ -189,6 +191,12 @@ Sign out and back in to start UDiskie. It mounts media as your desktop user. The
 Open **KestrelDesk Settings → Displays** and choose Extend, Mirror, Primary display only, External display only, or Selected display only. Select a monitor card to change its resolution or zoom. Mirror mode uses a resolution shared by all connected displays and a single zoom level. External-only falls back to the built-in display when the external display is unplugged.
 
 After applying a change, select **Keep Changes** within 10 seconds or KestrelDesk restores the previous layout. Confirmed settings are restored at login and when displays reconnect. **Alt+P** reapplies the saved layout.
+
+### Power
+
+Open **KestrelDesk Settings → Power** to see charge, battery health, and estimated time remaining when the hardware reports it. Choose a power profile and select **Apply Profile**. The app uses the system power profiles service when available and otherwise offers the profiles exposed by the firmware. Applying a firmware profile may require administrator authorization. [Power profiles API](https://upower.pages.freedesktop.org/power-profiles-daemon/gdbus-org.freedesktop.UPower.PowerProfiles.html) · [Linux firmware profiles](https://www.kernel.org/doc/html/latest/userspace-api/sysfs-platform_profile.html)
+
+Use **Display Power Saving** to choose how long the screens stay on while idle. The timeout is saved for future logins. [ArchWiki display power management](https://wiki.archlinux.org/title/Display_Power_Management_Signaling)
 
 ### Mouse & touchpad
 

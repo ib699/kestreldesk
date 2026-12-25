@@ -31,6 +31,7 @@
 #include <X11/keysym.h>
 #include <errno.h>
 #include <locale.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -41,6 +42,7 @@
 #include <unistd.h>
 #include <limits.h>
 #include <stdint.h>
+#include <time.h>
 #ifdef XINERAMA
 #include <X11/extensions/Xinerama.h>
 #endif /* XINERAMA */
@@ -69,6 +71,8 @@
 #define TAGMASK ((1 << LENGTH(tags)) - 1)
 #define TAGSLENGTH              (LENGTH(tags))
 #define TEXTW(X) (drw_fontset_getwidth(drw, (X)) + lrpad)
+#define TAGWIDTH MAX(24, bariconw - 10)
+#define WORKSPACE_MOTION_MS 220
 #define MAXTABS 50
 
 #define SYSTEM_TRAY_REQUEST_DOCK 0
@@ -206,6 +210,7 @@ typedef struct {
 typedef struct {
   const char *symbol;
   void (*arrange)(Monitor *);
+  const char *icon;
 } Layout;
 
 typedef struct {
@@ -251,6 +256,7 @@ static void dragmfact(const Arg *arg);
 static void dragcfact(const Arg *arg);
 static void drawbar(Monitor *m);
 static void drawbars(void);
+static int layoutwidth(Monitor *m);
 static int drawstatusbar(int right, int bh, const char *text);
 static void drawtab(Monitor *m);
 static void drawtabs(void);
@@ -434,6 +440,9 @@ struct Monitor {
   unsigned int seltags;
   unsigned int sellt;
   unsigned int tagset[2];
+  unsigned int marker_tags;
+  double marker_from;
+  uint64_t marker_start, marker_frame;
   int showbar, showtab;
   int topbar, toptab;
   Client *clients;
@@ -646,14 +655,14 @@ void buttonpress(XEvent *e) {
       return;
     }
     for (i = 0; i < LENGTH(tags); i++) {
-      x += TEXTW(tags[i]);
+      x += TAGWIDTH;
       if (ev->x < x) {
         click = ClkTagBar;
         arg.ui = 1 << i;
         goto execute_handler;
       }
     }
-    if (ev->x < x + TEXTW(selmon->ltsymbol)) {
+    if (ev->x < x + layoutwidth(selmon)) {
       click = ClkLtSymbol;
       goto execute_handler;
     }
@@ -722,7 +731,7 @@ void checkotherwm(void) {
 
 void cleanup(void) {
   Arg a = {.ui = ~0};
-  Layout foo = {"", NULL};
+  Layout foo = {.symbol = ""};
   Monitor *m;
   size_t i;
 
@@ -955,6 +964,7 @@ Monitor *createmon(void) {
 
   m = ecalloc(1, sizeof(Monitor));
   m->tagset[0] = m->tagset[1] = 1;
+  m->marker_tags = 1;
   m->mfact = mfact;
   m->nmaster = nmaster;
   m->showbar = showbar;
@@ -1497,6 +1507,144 @@ static int drawbaricon(int x, int y, int h, const char *icon, Fnt *iconfonts) {
   return x;
 }
 
+static int layoutwidth(Monitor *m) {
+  const Layout *layout = m->lt[m->sellt];
+
+  if (!baricons || !layout->icon)
+    return TEXTW(m->ltsymbol);
+  return bariconw + (layout->arrange == monocle && m->ltsymbol[0] >= '0' && m->ltsymbol[0] <= '9'
+                      ? TEXTW(m->ltsymbol) - lrpad / 2 : 0);
+}
+
+static int drawlayout(Monitor *m, int x, int y, int h) {
+  const Layout *layout = m->lt[m->sellt];
+  int width = layoutwidth(m);
+
+  drw_setscheme(drw, scheme[SchemeBarMuted]);
+  if (!baricons || !layout->icon)
+    return drw_text(drw, x, y, width, h, lrpad / 2, m->ltsymbol, 0);
+  x = drawbaricon(x, y, h, layout->icon, baricons);
+  if (width > bariconw)
+    x = drw_text(drw, x, y, width - bariconw, h, 0, m->ltsymbol, 0);
+  return x;
+}
+
+static uint64_t monotonicms(void) {
+  struct timespec time;
+
+  clock_gettime(CLOCK_MONOTONIC, &time);
+  return (uint64_t)time.tv_sec * 1000 + time.tv_nsec / 1000000;
+}
+
+static int firstworkspace(unsigned int tags) {
+  int index = 0;
+
+  while (tags && !(tags & 1)) {
+    tags >>= 1;
+    index++;
+  }
+  return index;
+}
+
+static double workspaceprogress(Monitor *m, uint64_t now) {
+  return m->marker_start ? MIN(1.0, (now - m->marker_start) / (double)WORKSPACE_MOTION_MS) : 1.0;
+}
+
+static double workspaceposition(Monitor *m, uint64_t now) {
+  double progress = workspaceprogress(m, now);
+  double eased = progress * progress * (3.0 - 2.0 * progress);
+  int target = firstworkspace(m->marker_tags);
+
+  return m->marker_from + (target - m->marker_from) * eased;
+}
+
+static void workspacepill(double x, double y, double width, double height, int color, double opacity) {
+  static const XPointDouble arc[] = {
+    {0, -1}, {0.383, -0.924}, {0.707, -0.707}, {0.924, -0.383}, {1, 0},
+    {0.924, 0.383}, {0.707, 0.707}, {0.383, 0.924}, {0, 1},
+  };
+  XPointDouble outline[2 * LENGTH(arc)];
+  double radius = height / 2, center = (width - height) / 2;
+  XRenderColor fill = scheme[color][ColFg].color;
+  Picture source;
+  size_t i;
+
+  if (opacity <= 0.0)
+    return;
+  fill.red *= opacity;
+  fill.green *= opacity;
+  fill.blue *= opacity;
+  fill.alpha *= opacity;
+  source = XRenderCreateSolidFill(dpy, &fill);
+  for (i = 0; i < LENGTH(arc); i++) {
+    outline[i] = (XPointDouble){x + center + arc[i].x * radius, y + arc[i].y * radius};
+    outline[i + LENGTH(arc)] = (XPointDouble){x - center - arc[i].x * radius, y - arc[i].y * radius};
+  }
+  XRenderCompositeDoublePoly(dpy, PictOpOver, source, drw->picture,
+                             XRenderFindStandardFormat(dpy, PictStandardA8),
+                             0, 0, 0, 0, outline, LENGTH(outline), EvenOddRule);
+  XRenderFreePicture(dpy, source);
+}
+
+static int drawworkspaces(Monitor *m, int x, int y, unsigned int occupied, unsigned int urgent) {
+  unsigned int i, tag, selected = m->tagset[m->seltags];
+  int single = selected && !(selected & (selected - 1));
+  double height = MAX(6.0, bh * 0.19), center = x + TAGWIDTH / 2.0;
+  double progress, marker;
+  uint64_t now = monotonicms();
+
+  if (selected != m->marker_tags) {
+    if (single && m->marker_tags && !(m->marker_tags & (m->marker_tags - 1))) {
+      m->marker_from = workspaceposition(m, now);
+      m->marker_start = now;
+    } else {
+      m->marker_start = 0;
+    }
+    m->marker_tags = selected;
+  }
+  progress = workspaceprogress(m, now);
+  if (progress >= 1.0)
+    m->marker_start = 0;
+  m->marker_frame = now + 16;
+  marker = center + workspaceposition(m, now) * TAGWIDTH;
+
+  for (i = 0; i < LENGTH(tags); i++) {
+    double position = center + i * TAGWIDTH;
+    double diameter, opacity;
+    int color;
+
+    tag = 1U << i;
+    if (single && selected & tag)
+      continue;
+    color = urgent & tag ? SchemeBtnClose : selected & tag ? SchemeBarActive :
+            occupied & tag ? SchemeBarOccupied : SchemeBarMuted;
+    if (selected & tag) {
+      workspacepill(position, y + 0.5, height * 2.8, height, color, 1.0);
+    } else {
+      double distance = position > marker ? position - marker : marker - position;
+      diameter = height * (occupied & tag ? 0.84 : 0.62);
+      opacity = occupied & tag ? 0.85 : 0.48;
+      if (single)
+        opacity *= MIN(1.0, distance / (height * 1.6));
+      workspacepill(position, y + 0.5, diameter, diameter, color, opacity);
+    }
+  }
+  if (single) {
+    double split = 4 * progress * (1 - progress);
+    int color = urgent & selected ? SchemeBtnClose : SchemeBarActive;
+
+    split *= split;
+    workspacepill(marker, y + 0.5, height * 2.8, height, color, 1.0 - split);
+    if (split > 0) {
+      double diameter = height * 0.76;
+      double spacing = height * 1.02;
+      for (int bubble = -1; bubble <= 1; bubble++)
+        workspacepill(marker + bubble * spacing, y + 0.5, diameter, diameter, color, split);
+    }
+  }
+  return x + LENGTH(tags) * TAGWIDTH;
+}
+
 void drawbar(Monitor *m) {
   int x, y = borderpx, w, stw = 0;
   const int languagepad = 2;
@@ -1505,7 +1653,7 @@ void drawbar(Monitor *m) {
   int bar_end, title_end, clock_x, clock_w, title_pad;
   int boxs = drw->fonts->h / 9;
   int boxw = drw->fonts->h / 6 + 2;
-  unsigned int i, active, occ = 0, urg = 0;
+  unsigned int i, occ = 0, urg = 0;
   Fnt *textfonts = drw->fonts;
   Fnt *languagefonts = baricons ? baricons : textfonts;
   Client *c;
@@ -1550,19 +1698,8 @@ void drawbar(Monitor *m) {
   }
   drw_setscheme(drw, scheme[SchemeBarAccent]);
   x = drawbaricon(borderpx, y, bh_n, barlogo, baricons);
-  for (i = 0; i < LENGTH(tags); i++) {
-    w = TEXTW(tags[i]);
-    active = m->tagset[m->seltags] & (1 << i);
-    drw_setscheme(drw, scheme[occ & (1 << i) ? SchemeBarOccupied :
-                              (active ? SchemeBarActive : SchemeBarMuted)]);
-    drw_text(drw, x, y, w, bh_n, lrpad / 2, tags[i], urg & 1 << i);
-    if (ulineall || active)
-      drw_rect(drw, x + ulinepad, y + bh_n - ulinestroke - ulinevoffset,
-               w - 2 * ulinepad, ulinestroke, 1, 0);
-    x += w;
-  }
-  drw_setscheme(drw, scheme[SchemeBarMuted]);
-  x = drw_text(drw, x, y, TEXTW(m->ltsymbol), bh_n, lrpad / 2, m->ltsymbol, 0);
+  x = drawworkspaces(m, x, y + bh_n / 2, occ, urg);
+  x = drawlayout(m, x, y, bh_n);
 
   title_end = m->statusx;
   clock_w = TEXTW(barclock);
@@ -2246,7 +2383,7 @@ monocle(Monitor *m)
     if (ISVISIBLE(c)) n++;
 
   if (n > 0) /* override layout symbol */
-    snprintf(m->ltsymbol, sizeof m->ltsymbol, "[%d]", n);
+    snprintf(m->ltsymbol, sizeof m->ltsymbol, "%d", n);
 
   int newx, newy, neww, newh;
 
@@ -2285,7 +2422,7 @@ void motionnotify(XEvent *e) {
 			return;
 		}
 		do
-			x += TEXTW(tags[i]);
+			x += TAGWIDTH;
 		while (ev->x >= x && ++i < LENGTH(tags));
 		if (i < LENGTH(tags)) {
                   if ((i + 1) != selmon->previewshow && !(selmon->tagset[selmon->seltags] & 1 << i)) {
@@ -2840,14 +2977,41 @@ void restack(Monitor *m) {
     ;
 }
 
+static int workspaceanimationtimeout(void) {
+  Monitor *m;
+  uint64_t now = monotonicms();
+  int timeout = -1;
+
+  for (m = mons; m; m = m->next) {
+    if (!m->showbar || !m->marker_start)
+      continue;
+    if (m->marker_frame <= now)
+      drawbar(m);
+    if (m->marker_start) {
+      int delay = (int)(m->marker_frame - now);
+      if (timeout < 0 || delay < timeout)
+        timeout = delay;
+    }
+  }
+  return timeout;
+}
+
 void run(void) {
   XEvent ev;
+  struct pollfd input = {.fd = ConnectionNumber(dpy), .events = POLLIN};
   static const char *displays[] = {
     "/bin/sh", "-c", "exec \"" KESTRELDESK_DIR "/scripts/hardware/displays.sh\" --hotplug", NULL
   };
   /* main event loop */
   XSync(dpy, False);
-  while (running && !XNextEvent(dpy, &ev)) {
+  while (running) {
+    int timeout = workspaceanimationtimeout();
+    if (!XPending(dpy)) {
+      if (poll(&input, 1, timeout) < 0 && errno != EINTR)
+        die("poll:");
+      continue;
+    }
+    XNextEvent(dpy, &ev);
     if (randr_event && ev.type == randr_event + RRNotify &&
         ((XRRNotifyEvent *)&ev)->subtype == RRNotify_OutputChange) {
       XRROutputChangeNotifyEvent *output = (XRROutputChangeNotifyEvent *)&ev;

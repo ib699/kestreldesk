@@ -80,11 +80,6 @@ static const char *barcontrols[] = {
     [BarBluetooth] = "", [BarWifi] = "", [BarAudio] = "", [BarPower] = "",
 };
 
-static const unsigned int ulinepad      = 5; /* horizontal padding between the underline and tag */
-static const unsigned int ulinestroke   = 2; /* thickness / height of the underline */
-static const unsigned int ulinevoffset  = 0; /* how far above the bottom of the bar the line should appear */
-static const int ulineall               = 0; /* 1 to show underline on all tags, 0 for just the active ones */
-
 static const Rule rules[] = {
     /* xprop(1):
      *	WM_CLASS(STRING) = instance, class
@@ -107,22 +102,22 @@ static const int lockfullscreen = 1; /* 1 will force focus on the fullscreen win
 
 
 static const Layout layouts[] = {
-    /* symbol     arrange function */
-    { "[]=",      tile },    /* first entry is default */
-    { "[M]",      monocle },
-    { "[@]",      spiral },
-    { "[\\]",     dwindle },
-    { "H[]",      deck },
-    { "TTT",      bstack },
-    { "===",      bstackhoriz },
-    { "HHH",      grid },
-    { "###",      nrowgrid },
-    { "---",      horizgrid },
-    { ":::",      gaplessgrid },
-    { "|M|",      centeredmaster },
-    { ">M>",      centeredfloatingmaster },
-    { "><>",      NULL },    /* no layout function means floating behavior */
-    { NULL,       NULL },
+    /* symbol     arrange function         bar icon */
+    { "[]=",      tile,                    "󰕮" }, /* view-dashboard */
+    { "[M]",      monocle,                 "󰹟" }, /* rectangle-outline */
+    { "[@]",      spiral,                  "󰕴" }, /* view-quilt */
+    { "[\\]",     dwindle,                 "󰹬" }, /* view-compact-outline */
+    { "H[]",      deck,                    "󰕬" }, /* view-carousel */
+    { "TTT",      bstack,                  "󰕪" }, /* view-agenda */
+    { "===",      bstackhoriz,             "󰕭" }, /* view-column */
+    { "HHH",      grid,                    "󰕰" }, /* view-grid */
+    { "###",      nrowgrid,                "󰕳" }, /* view-module */
+    { "---",      horizgrid,               "󰕶" }, /* view-week */
+    { ":::",      gaplessgrid,             "󰹫" }, /* view-compact */
+    { "|M|",      centeredmaster,          "󰕫" }, /* view-array */
+    { ">M>",      centeredfloatingmaster,  "󰹙" }, /* picture-in-picture-top-right */
+    { "><>",      NULL,                    "󰹗" }, /* picture-in-picture-bottom-right */
+    { NULL,       NULL,                    NULL },
 };
 
 /* key definitions */

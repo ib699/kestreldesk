@@ -25,6 +25,7 @@ from theme_settings import Appearance, palette_colors, saved_desktop
 from connection_settings import ConnectionPage
 from hardware_settings import DisplayPage, PointerPage, UsbPage
 from popups import ACCEPT, CANCEL, SettingsPopups
+from power_settings import PowerPage
 
 
 SETTINGS = Path(__file__).resolve().parent
@@ -307,6 +308,7 @@ class Settings(Gtk.Application):
         stack.add_titled(self.connections_page(), "connections", "Connections")
         stack.add_titled(Appearance(self, atomic_write), "appearance", "Appearance")
         stack.add_titled(DisplayPage(self.popups.confirm_display), "displays", "Displays")
+        stack.add_titled(PowerPage(), "power", "Power")
         stack.add_titled(UsbPage(), "usb", "USB drives")
         stack.add_titled(PointerPage(), "pointer", "Mouse & Touchpad")
         stack.add_titled(self.keyboard_page(), "keyboard", "Keyboard")
@@ -334,6 +336,7 @@ class Settings(Gtk.Application):
             ("connections", "Connections", "network-wireless-symbolic"),
             ("appearance", "Appearance", "preferences-desktop-wallpaper-symbolic"),
             ("displays", "Displays", "video-display-symbolic"),
+            ("power", "Power", "battery-symbolic"),
             ("usb", "USB drives", "drive-removable-media-symbolic"),
             ("pointer", "Mouse & Touchpad", "input-mouse-symbolic"),
             ("keyboard", "Keyboard", "input-keyboard-symbolic"),
